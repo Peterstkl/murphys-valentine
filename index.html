@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Murphy's Valentine Mission</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a1a2e; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; font-family: monospace; }
+canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+@media (max-width: 820px) { canvas { width: 100vw !important; height: auto !important; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+// ============================================================
+// MURPHY'S VALENTINE MISSION
+// A Stardew Valley-inspired pixel art adventure
+// ============================================================
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Game constants
+const TILE = 32;
+const COLS = 25;
+const ROWS = 19;
+const WIDTH = COLS * TILE;   // 800
+const HEIGHT = ROWS * TILE;  // 608
+canvas.width = WIDTH;
+canvas.height = HEIGHT;
+
+// Responsive scaling
+function resizeCanvas() {
+  const scaleX = window.innerWidth / WIDTH;
+  const scaleY = window.innerHeight / HEIGHT;
+  const scale = Math.min(scaleX, scaleY, 2);
+  canvas.style.width = (WIDTH * scale) + 'px';
+  canvas.style.height = (HEIGHT * scale) + 'px';
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ============================================================
+// COLOR PALETTE — Stardew-inspired warm tones
+// ============================================================
+const PAL = {
+  // Home
+  floor: '#c8a96e', floorDark: '#b89858', wall: '#e8d8b8', wallDark: '#d4c4a0',
+  wood: '#8b6914', woodDark: '#6b4f10', woodLight: '#a88b3d',
+  rug: '#b85450', rugLight: '#d47070',
+  // Furniture
+  table: '#9e7c3c', tableDark: '#7a5e2e', counter: '#a08060',
+  fridge: '#d8d8d0', fridgeDark: '#b8b8b0',
+  // Characters
+  murphy: '#2a2a2a', murphyHighlight: '#444',
+  mandkat: '#c89060', mandkatHair: '#6b4423',
+  uffe: '#f0d0a8', uffeHair: '#e8c070',
+  musen: '#f0d0a8', musenHair: '#e8c870', musenTop: '#7ec8e3',
+  // Accent
+  blue: '#7ec8e3', blueDark: '#5aa8c3', blueLight: '#a0e0f8',
+  // Tivoli
+  night: '#1a1a3e', nightLight: '#2a2a5e', gold: '#ffd700', goldDim: '#cc9900',
+  purple: '#6a4c93', purpleLight: '#8a6cb3',
+  grass: '#4a8c50', grassDark: '#3a7040',
+  path: '#c8b890', pathDark: '#b0a078',
+  // Airport
+  concrete: '#b0b0b0', concreteDark: '#909090',
+  glass: '#a0c8e0', glassDark: '#80a8c0',
+  // UI
+  dialogBg: '#2a1a0a', dialogBorder: '#c89060', dialogText: '#f8f0e0',
+  // Stars
+  star: '#fffbe6', starGlow: '#ffd700',
+  // Card
+  card: '#fff8f0', cardHeart: '#e04050',
+};
+
+// ============================================================
+// INPUT
+// ============================================================
+const keys = {};
+const justPressed = {};
+document.addEventListener('keydown', e => {
+  if (!keys[e.code]) justPressed[e.code] = true;
+  keys[e.code] = true;
+  e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function wasPressed(code) {
+  // Also accept Enter as alternative to Space
+  if (code === 'Space') {
+    const sp = justPressed['Space'];
+    const en = justPressed['Enter'];
+    justPressed['Space'] = false;
+    justPressed['Enter'] = false;
+    return sp || en;
+  }
+  if (justPressed[code]) { justPressed[code] = false; return true; }
+  return false;
+}
+function clearJustPressed() {
+  for (const k in justPressed) justPressed[k] = false;
+}
+
+// ============================================================
+// GAME STATE
+// ============================================================
+let gameState = 'title'; // title, scene1_intro, scene1, scene2, scene3_intro, scene3_card, montage, ending
+let fadeAlpha = 0;
+let fadeDir = 0; // 1 = fading out, -1 = fading in
+let fadeCallback = null;
+let gameTime = 0;
+let sceneLabel = '';
+let sceneLabelTimer = 0;
+
+// ============================================================
+// PIXEL FONT — simple 5x7 bitmap font
+// ============================================================
+const FONT_CHARS = {
+  'A': [0x7C,0x12,0x11,0x12,0x7C], 'B': [0x7F,0x49,0x49,0x49,0x36],
+  'C': [0x3E,0x41,0x41,0x41,0x22], 'D': [0x7F,0x41,0x41,0x22,0x1C],
+  'E': [0x7F,0x49,0x49,0x49,0x41], 'F': [0x7F,0x09,0x09,0x09,0x01],
+  'G': [0x3E,0x41,0x49,0x49,0x3A], 'H': [0x7F,0x08,0x08,0x08,0x7F],
+  'I': [0x00,0x41,0x7F,0x41,0x00], 'J': [0x20,0x40,0x41,0x3F,0x01],
+  'K': [0x7F,0x08,0x14,0x22,0x41], 'L': [0x7F,0x40,0x40,0x40,0x40],
+  'M': [0x7F,0x02,0x0C,0x02,0x7F], 'N': [0x7F,0x04,0x08,0x10,0x7F],
+  'O': [0x3E,0x41,0x41,0x41,0x3E], 'P': [0x7F,0x09,0x09,0x09,0x06],
+  'Q': [0x3E,0x41,0x51,0x21,0x5E], 'R': [0x7F,0x09,0x19,0x29,0x46],
+  'S': [0x46,0x49,0x49,0x49,0x31], 'T': [0x01,0x01,0x7F,0x01,0x01],
+  'U': [0x3F,0x40,0x40,0x40,0x3F], 'V': [0x1F,0x20,0x40,0x20,0x1F],
+  'W': [0x3F,0x40,0x38,0x40,0x3F], 'X': [0x63,0x14,0x08,0x14,0x63],
+  'Y': [0x07,0x08,0x70,0x08,0x07], 'Z': [0x61,0x51,0x49,0x45,0x43],
+  '0': [0x3E,0x51,0x49,0x45,0x3E], '1': [0x00,0x42,0x7F,0x40,0x00],
+  '2': [0x42,0x61,0x51,0x49,0x46], '3': [0x21,0x41,0x45,0x4B,0x31],
+  '4': [0x18,0x14,0x12,0x7F,0x10], '5': [0x27,0x45,0x45,0x45,0x39],
+  '6': [0x3C,0x4A,0x49,0x49,0x30], '7': [0x01,0x71,0x09,0x05,0x03],
+  '8': [0x36,0x49,0x49,0x49,0x36], '9': [0x06,0x49,0x49,0x29,0x1E],
+  ' ': [0x00,0x00,0x00,0x00,0x00], '.': [0x00,0x60,0x60,0x00,0x00],
+  ',': [0x00,0x80,0x60,0x00,0x00], '!': [0x00,0x00,0x5F,0x00,0x00],
+  '?': [0x02,0x01,0x51,0x09,0x06], "'": [0x00,0x00,0x07,0x00,0x00],
+  '"': [0x00,0x07,0x00,0x07,0x00], '-': [0x08,0x08,0x08,0x08,0x00],
+  ':': [0x00,0x36,0x36,0x00,0x00], ';': [0x00,0x80,0x36,0x00,0x00],
+  '(': [0x00,0x1C,0x22,0x41,0x00], ')': [0x00,0x41,0x22,0x1C,0x00],
+  '/': [0x40,0x20,0x10,0x08,0x04], '*': [0x14,0x08,0x3E,0x08,0x14],
+  '+': [0x08,0x08,0x3E,0x08,0x08], '=': [0x14,0x14,0x14,0x14,0x14],
+  '_': [0x40,0x40,0x40,0x40,0x40], '[': [0x00,0x7F,0x41,0x41,0x00],
+  ']': [0x00,0x41,0x41,0x7F,0x00],
+};
+
+function drawPixelText(text, x, y, scale, color) {
+  ctx.fillStyle = color || PAL.dialogText;
+  const str = text.toUpperCase();
+  let cx = x;
+  for (let i = 0; i < str.length; i++) {
+    const ch = FONT_CHARS[str[i]];
+    if (ch) {
+      for (let col = 0; col < 5; col++) {
+        for (let row = 0; row < 7; row++) {
+          if (ch[col] & (1 << row)) {
+            ctx.fillRect(cx + col * scale, y + row * scale, scale, scale);
+          }
+        }
+      }
+      cx += 6 * scale;
+    } else {
+      cx += 6 * scale;
+    }
+  }
+  return cx - x;
+}
+
+function measureText(text, scale) {
+  return text.length * 6 * scale;
+}
+
+function drawPixelTextCentered(text, y, scale, color) {
+  const w = measureText(text, scale);
+  drawPixelText(text, (WIDTH - w) / 2, y, scale, color);
+}
+
+// Wrapped text drawing
+function drawPixelTextWrapped(text, x, y, scale, color, maxWidth) {
+  const words = text.split(' ');
+  let line = '';
+  let cy = y;
+  const lineHeight = 9 * scale;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (measureText(test, scale) > maxWidth && line) {
+      drawPixelText(line, x, cy, scale, color);
+      line = words[i];
+      cy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) drawPixelText(line, x, cy, scale, color);
+  return cy + lineHeight - y;
+}
+
+// Centered wrapped text
+function drawPixelTextWrappedCentered(text, y, scale, color, maxWidth) {
+  const words = text.split(' ');
+  let lines = [];
+  let line = '';
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (measureText(test, scale) > maxWidth && line) {
+      lines.push(line);
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  const lineHeight = 9 * scale;
+  let cy = y;
+  for (const l of lines) {
+    drawPixelTextCentered(l, cy, scale, color);
+    cy += lineHeight;
+  }
+  return cy - y;
+}
+
+// ============================================================
+// SPRITE DRAWING HELPERS
+// ============================================================
+
+function drawRect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
+}
+
+// ============================================================
+// MURPHY SPRITE
+// ============================================================
+const murphy = {
+  x: 0, y: 0, dir: 0, // 0=down,1=left,2=right,3=up
+  frame: 0, animTimer: 0, moving: false,
+  hasCard: false, speed: 2.5,
+  tailWag: 0,
+};
+
+function drawMurphy(x, y, dir, frame, hasCard, tailWag) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  // Body — black doodle dog, chunky pixel style
+  // Shadow
+  drawRect(px + 4, py + 26, 24, 4, 'rgba(0,0,0,0.2)');
+
+  // Legs (animate based on frame)
+  const legOff = murphy.moving ? Math.sin(frame * 0.3) * 3 : 0;
+  drawRect(px + 6, py + 20 + legOff, 5, 8, PAL.murphy);
+  drawRect(px + 20, py + 20 - legOff, 5, 8, PAL.murphy);
+  // Back legs
+  drawRect(px + 8, py + 20 - legOff, 4, 7, '#333');
+  drawRect(px + 18, py + 20 + legOff, 4, 7, '#333');
+
+  // Body
+  drawRect(px + 4, py + 10, 24, 14, PAL.murphy);
+  drawRect(px + 6, py + 8, 20, 16, '#333');
+
+  // Collar — light blue!
+  drawRect(px + 6, py + 10, 20, 3, PAL.blue);
+  drawRect(px + 14, py + 12, 4, 3, PAL.gold); // tag
+
+  // Head
+  const headX = dir === 1 ? px - 2 : dir === 2 ? px + 2 : px;
+  drawRect(headX + 6, py + 0, 20, 14, PAL.murphy);
+  drawRect(headX + 8, py - 2, 16, 14, '#333');
+
+  // Ears (floppy)
+  drawRect(headX + 4, py - 2, 6, 8, PAL.murphy);
+  drawRect(headX + 22, py - 2, 6, 8, PAL.murphy);
+
+  // Eyes
+  const eyeY = py + 4;
+  drawRect(headX + 10, eyeY, 4, 4, '#fff');
+  drawRect(headX + 18, eyeY, 4, 4, '#fff');
+  // Pupils
+  const pupilOff = dir === 1 ? -1 : dir === 2 ? 1 : 0;
+  drawRect(headX + 11 + pupilOff, eyeY + 1, 2, 2, '#111');
+  drawRect(headX + 19 + pupilOff, eyeY + 1, 2, 2, '#111');
+
+  // Nose
+  drawRect(headX + 13, py + 8, 6, 4, '#444');
+  drawRect(headX + 14, py + 9, 4, 2, '#222');
+
+  // Mouth / card
+  if (hasCard) {
+    // Card in mouth
+    drawRect(headX + 10, py + 11, 14, 8, PAL.card);
+    drawRect(headX + 12, py + 12, 3, 3, PAL.cardHeart);
+    drawRect(headX + 18, py + 13, 4, 2, '#ddd');
+  }
+
+  // Tail — wagging!
+  const wagAngle = Math.sin(tailWag * 0.15) * 0.5;
+  const tailX = px + 2 + Math.sin(wagAngle) * 6;
+  const tailY = py + 8;
+  drawRect(tailX, tailY - 4, 4, 8, PAL.murphy);
+  drawRect(tailX - 2, tailY - 6, 4, 4, '#333');
+}
+
+// ============================================================
+// NPC SPRITES
+// ============================================================
+
+function drawMandkat(x, y) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  // Legs
+  drawRect(px + 8, py + 24, 6, 8, '#4a6ea0');
+  drawRect(px + 18, py + 24, 6, 8, '#4a6ea0');
+  // Body — t-shirt
+  drawRect(px + 6, py + 12, 20, 14, '#6a9a4a');
+  // Arms
+  drawRect(px + 2, py + 14, 6, 10, '#6a9a4a');
+  drawRect(px + 24, py + 14, 6, 10, '#6a9a4a');
+  // Head
+  drawRect(px + 8, py + 0, 16, 14, PAL.mandkat);
+  // Hair
+  drawRect(px + 8, py - 2, 16, 6, PAL.mandkatHair);
+  // Eyes
+  drawRect(px + 11, py + 5, 3, 3, '#fff');
+  drawRect(px + 18, py + 5, 3, 3, '#fff');
+  drawRect(px + 12, py + 6, 2, 2, '#333');
+  drawRect(px + 19, py + 6, 2, 2, '#333');
+  // Mouth - stressed
+  drawRect(px + 13, py + 10, 6, 2, '#a06040');
+}
+
+function drawUffe(x, y, frame) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  const wobble = Math.sin(frame * 0.05) * 2;
+  // Tiny toddler!
+  // Legs (wobbly)
+  drawRect(px + 4 + wobble, py + 16, 4, 6, PAL.uffe);
+  drawRect(px + 12 - wobble, py + 16, 4, 6, PAL.uffe);
+  // Body — little onesie
+  drawRect(px + 3, py + 8, 14, 10, '#f0a0b0');
+  // Head (big for toddler proportions)
+  drawRect(px + 2, py - 4, 16, 14, PAL.uffe);
+  // Hair
+  drawRect(px + 4, py - 6, 12, 6, PAL.uffeHair);
+  drawRect(px + 6, py - 8, 8, 4, PAL.uffeHair);
+  // Eyes (big)
+  drawRect(px + 5, py + 1, 4, 4, '#fff');
+  drawRect(px + 11, py + 1, 4, 4, '#fff');
+  drawRect(px + 6, py + 2, 2, 2, '#553');
+  drawRect(px + 12, py + 2, 2, 2, '#553');
+  // Cheeks
+  drawRect(px + 2, py + 4, 3, 2, '#f0a0a0');
+  drawRect(px + 15, py + 4, 3, 2, '#f0a0a0');
+  // Porridge in hair!
+  drawRect(px + 8, py - 4, 4, 3, '#e8d8a0');
+}
+
+function drawMusen(x, y, dir, frame) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  const walkOff = Math.sin(frame * 0.1) * 2;
+  // Legs — wide pants
+  drawRect(px + 4, py + 22 + walkOff, 8, 10, '#e8e0d0');
+  drawRect(px + 18, py + 22 - walkOff, 8, 10, '#e8e0d0');
+  // Body — light blue top
+  drawRect(px + 6, py + 10, 20, 14, PAL.musenTop);
+  // Arms
+  drawRect(px + 2, py + 12, 6, 8, PAL.musenTop);
+  drawRect(px + 24, py + 12, 6, 8, PAL.musenTop);
+  // Head
+  drawRect(px + 8, py - 2, 16, 14, PAL.musen);
+  // Blonde hair
+  drawRect(px + 6, py - 6, 20, 10, PAL.musenHair);
+  drawRect(px + 4, py - 2, 4, 14, PAL.musenHair);
+  drawRect(px + 24, py - 2, 4, 14, PAL.musenHair);
+  // Eyes
+  drawRect(px + 12, py + 3, 3, 3, '#fff');
+  drawRect(px + 18, py + 3, 3, 3, '#fff');
+  drawRect(px + 13, py + 4, 2, 2, '#5588aa');
+  drawRect(px + 19, py + 4, 2, 2, '#5588aa');
+  // Smile
+  drawRect(px + 14, py + 8, 4, 1, '#c08070');
+  drawRect(px + 13, py + 7, 1, 1, '#c08070');
+  drawRect(px + 18, py + 7, 1, 1, '#c08070');
+  // Suitcase (to the side)
+  const sx = dir === 1 ? px - 10 : px + 30;
+  drawRect(sx, py + 18, 10, 14, '#6a4a3a');
+  drawRect(sx + 1, py + 19, 8, 12, '#7a5a4a');
+  drawRect(sx + 3, py + 17, 4, 2, '#555');
+  // Wheels
+  drawRect(sx + 1, py + 32, 3, 2, '#333');
+  drawRect(sx + 6, py + 32, 3, 2, '#333');
+}
+
+function drawSheika(x, y, alpha) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  ctx.globalAlpha = alpha || 0.7;
+  // Tiny chihuahua — glowing, ethereal
+  // Glow
+  ctx.fillStyle = 'rgba(255,251,230,0.3)';
+  ctx.beginPath();
+  ctx.arc(px + 10, py + 10, 20, 0, Math.PI * 2);
+  ctx.fill();
+  // Body
+  drawRect(px + 2, py + 6, 16, 10, '#fffbe6');
+  // Head (big ears!)
+  drawRect(px + 4, py - 2, 12, 10, '#fffbe6');
+  // Ears (huge chihuahua ears)
+  drawRect(px, py - 8, 6, 8, '#fffbe6');
+  drawRect(px + 14, py - 8, 6, 8, '#fffbe6');
+  // Eyes
+  drawRect(px + 6, py + 1, 3, 3, '#ffd700');
+  drawRect(px + 11, py + 1, 3, 3, '#ffd700');
+  // Nose
+  drawRect(px + 8, py + 5, 4, 2, '#ffe080');
+  // Legs
+  drawRect(px + 3, py + 14, 3, 5, '#fffbe6');
+  drawRect(px + 14, py + 14, 3, 5, '#fffbe6');
+  // Star sparkles around
+  const t = gameTime * 0.02;
+  for (let i = 0; i < 5; i++) {
+    const angle = t + (i * Math.PI * 2 / 5);
+    const dist = 18 + Math.sin(t * 2 + i) * 4;
+    const sx = px + 10 + Math.cos(angle) * dist;
+    const sy = py + 8 + Math.sin(angle) * dist;
+    drawRect(sx, sy, 2, 2, PAL.starGlow);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ============================================================
+// DIALOGUE SYSTEM
+// ============================================================
+const dialogue = {
+  active: false,
+  lines: [],
+  currentLine: 0,
+  charIndex: 0,
+  charTimer: 0,
+  charSpeed: 1, // frames per char (snappy text)
+  speaker: '',
+  onComplete: null,
+  waitForInput: true,
+};
+
+function showDialogue(lines, onComplete) {
+  dialogue.active = true;
+  dialogue.lines = lines;
+  dialogue.currentLine = 0;
+  dialogue.charIndex = 0;
+  dialogue.charTimer = 0;
+  dialogue.speaker = lines[0].speaker || '';
+  dialogue.onComplete = onComplete || null;
+  dialogue.waitForInput = true;
+}
+
+function updateDialogue() {
+  if (!dialogue.active) return;
+  const line = dialogue.lines[dialogue.currentLine];
+  const fullText = line.text;
+
+  if (dialogue.charIndex < fullText.length) {
+    dialogue.charTimer++;
+    if (dialogue.charTimer >= dialogue.charSpeed) {
+      dialogue.charTimer = 0;
+      dialogue.charIndex++;
+    }
+    // Space to skip text animation
+    if (wasPressed('Space')) {
+      dialogue.charIndex = fullText.length;
+    }
+  } else if (wasPressed('Space')) {
+    dialogue.currentLine++;
+    if (dialogue.currentLine >= dialogue.lines.length) {
+      dialogue.active = false;
+      if (dialogue.onComplete) dialogue.onComplete();
+    } else {
+      dialogue.charIndex = 0;
+      dialogue.charTimer = 0;
+      dialogue.speaker = dialogue.lines[dialogue.currentLine].speaker || '';
+    }
+  }
+}
+
+function drawDialogue() {
+  if (!dialogue.active) return;
+  const line = dialogue.lines[dialogue.currentLine];
+  const visibleText = line.text.substring(0, dialogue.charIndex);
+
+  // Dialog box background
+  const boxH = 90;
+  const boxY = HEIGHT - boxH - 10;
+  const boxX = 20;
+  const boxW = WIDTH - 40;
+
+  // Border
+  ctx.fillStyle = PAL.dialogBorder;
+  ctx.fillRect(boxX - 2, boxY - 2, boxW + 4, boxH + 4);
+  // BG
+  ctx.fillStyle = PAL.dialogBg;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  // Inner border
+  ctx.fillStyle = PAL.dialogBorder;
+  ctx.fillRect(boxX + 3, boxY + 3, boxW - 6, 1);
+  ctx.fillRect(boxX + 3, boxY + boxH - 4, boxW - 6, 1);
+  ctx.fillRect(boxX + 3, boxY + 3, 1, boxH - 6);
+  ctx.fillRect(boxX + boxW - 4, boxY + 3, 1, boxH - 6);
+
+  // Speaker name
+  if (line.speaker) {
+    const nameColor = line.speaker === 'Murphy' ? PAL.blue :
+                      line.speaker === 'Mandkat' ? '#8aba6a' :
+                      line.speaker === 'Uffe' ? '#f0a0b0' :
+                      line.speaker === 'Musen' ? PAL.musenTop : PAL.gold;
+    drawPixelText(line.speaker, boxX + 12, boxY + 10, 2, nameColor);
+  }
+
+  // Text
+  const textY = line.speaker ? boxY + 30 : boxY + 14;
+  const italic = line.italic;
+  const textColor = italic ? '#c8b890' : PAL.dialogText;
+  drawPixelTextWrapped(visibleText, boxX + 12, textY, 2, textColor, boxW - 24);
+
+  // Continue indicator
+  if (dialogue.charIndex >= line.text.length) {
+    const blink = Math.sin(gameTime * 0.1) > 0;
+    if (blink) {
+      drawRect(boxX + boxW - 20, boxY + boxH - 16, 8, 8, PAL.dialogBorder);
+      drawRect(boxX + boxW - 18, boxY + boxH - 14, 4, 4, PAL.dialogText);
+    }
+  }
+}
+
+// ============================================================
+// FADE SYSTEM
+// ============================================================
+function startFade(dir, callback) {
+  fadeDir = dir;
+  fadeCallback = callback;
+  if (dir === 1) fadeAlpha = 0;
+  else fadeAlpha = 1;
+}
+
+function updateFade() {
+  if (fadeDir === 1) {
+    fadeAlpha += 0.03;
+    if (fadeAlpha >= 1) { fadeAlpha = 1; fadeDir = 0; if (fadeCallback) { fadeCallback(); fadeCallback = null; } }
+  } else if (fadeDir === -1) {
+    fadeAlpha -= 0.03;
+    if (fadeAlpha <= 0) { fadeAlpha = 0; fadeDir = 0; if (fadeCallback) { fadeCallback(); fadeCallback = null; } }
+  }
+}
+
+function drawFade() {
+  if (fadeAlpha > 0) {
+    ctx.fillStyle = `rgba(0,0,0,${fadeAlpha})`;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+}
+
+function showSceneLabel(text) {
+  sceneLabel = text;
+  sceneLabelTimer = 180; // 3 seconds
+}
+
+function drawSceneLabel() {
+  if (sceneLabelTimer <= 0) return;
+  sceneLabelTimer--;
+  let alpha = 1;
+  if (sceneLabelTimer > 150) alpha = (180 - sceneLabelTimer) / 30;
+  else if (sceneLabelTimer < 30) alpha = sceneLabelTimer / 30;
+  ctx.globalAlpha = alpha * 0.9;
+  drawPixelTextCentered(sceneLabel, 30, 3, PAL.gold);
+  ctx.globalAlpha = 1;
+}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+let particles = [];
+
+function addParticle(x, y, type, color) {
+  particles.push({ x, y, type, color, life: 1, vx: (Math.random()-0.5)*2, vy: -Math.random()*2, age: 0, maxAge: 60 + Math.random()*30 });
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.age++;
+    p.life = 1 - p.age / p.maxAge;
+    if (p.type === 'sparkle') p.vy += 0.02;
+    if (p.type === 'star') { p.vx *= 0.99; p.vy *= 0.99; }
+    if (p.age >= p.maxAge) particles.splice(i, 1);
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    const s = p.type === 'star' ? 3 : 2;
+    drawRect(p.x, p.y, s, s, p.color);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ============================================================
+// SCENE 1: HOME
+// ============================================================
+// Tile types: 0=floor, 1=wall, 2=furniture, 3=door
+const homeMap = [];
+const homeObjects = [];
+let scene1State = 'intro'; // intro, playing, exit
+let introSequence = [];
+let introIndex = 0;
+let mandkatPos = { x: 12 * TILE, y: 6 * TILE };
+let uffePos = { x: 6 * TILE, y: 8 * TILE, vx: 0.3, moveTimer: 0 };
+let scene1Interactions = {};
+let cardDropped = false;
+let cardOnFloor = { x: 0, y: 0 };
+let uffeGrabbedMurphy = false;
+
+function initScene1() {
+  gameState = 'scene1_intro';
+  murphy.x = 10 * TILE;
+  murphy.y = 10 * TILE;
+  murphy.hasCard = false;
+  murphy.dir = 0;
+  murphy.speed = 2.5;
+  scene1State = 'intro';
+  scene1Interactions = {};
+  cardDropped = false;
+  uffeGrabbedMurphy = false;
+  uffePos = { x: 6 * TILE, y: 9 * TILE, vx: 0.4, moveTimer: 0, dir: 1 };
+
+  // Build home tile map — corner apartment in Carlsbergbyen
+  for (let y = 0; y < ROWS; y++) {
+    homeMap[y] = [];
+    for (let x = 0; x < COLS; x++) {
+      if (y <= 2 || y >= ROWS - 1 || x <= 0 || x >= COLS - 1) {
+        homeMap[y][x] = 1; // walls
+      } else if (y === 3) {
+        homeMap[y][x] = 1; // upper wall with details
+      } else {
+        homeMap[y][x] = 0; // floor
+      }
+    }
+  }
+
+  // Furniture blocks (collision)
+  // Kitchen counter — compact L-shape top-right
+  for (let x = 19; x <= 22; x++) homeMap[4][x] = 2; // horizontal counter
+  homeMap[5][22] = 2; homeMap[6][22] = 2; // vertical counter piece
+  // Fridge
+  homeMap[4][23] = 2; homeMap[5][23] = 2;
+  // Dining table (smaller, center-left)
+  for (let x = 7; x <= 9; x++) { homeMap[7][x] = 2; }
+  // Easel (near top-left windows for natural light)
+  homeMap[5][5] = 2; homeMap[6][5] = 2;
+  // Couch (right side, facing windows)
+  for (let y = 9; y <= 11; y++) homeMap[y][21] = 2;
+  // Monstera plants (collision)
+  homeMap[4][15] = 2; // big monstera by window corner (top wall)
+  homeMap[8][23] = 2; // monstera by right wall
+  homeMap[13][2] = 2; // monstera near left wall
+  homeMap[6][19] = 2; // small monstera on kitchen counter edge
+  // Toy box
+  homeMap[12][4] = 2;
+
+  // Start intro dialogue
+  showDialogue([
+    { text: 'The apartment is a mess. Uffe has porridge in her hair.', italic: true },
+    { speaker: 'Mandkat', text: 'Uffe, please don\'t eat Murphy\'s food-- no, that\'s not a toy-- UFFE!' },
+    { text: 'Door slams. Musen has left for the airport.', italic: true },
+    { speaker: 'Mandkat', text: 'Okay Murphy, I think we survived the morn--' },
+    { text: 'Mandkat sees the calendar. February 14th. A heart sticker.', italic: true },
+    { speaker: 'Mandkat', text: '...' },
+    { speaker: 'Mandkat', text: 'VALENTINE\'S DAY?!' },
+    { speaker: 'Mandkat', text: 'No no no no no. She left. She already LEFT.' },
+    { text: 'Mandkat frantically scribbles a Valentine\'s card...', italic: true },
+    { speaker: 'Mandkat', text: 'Murphy. MURPHY. I need you to take this to Musen.' },
+    { speaker: 'Mandkat', text: 'She\'s heading to the airport. You\'re my only hope.' },
+    { text: 'Murphy wags his tail. You got the CARD!', italic: true },
+    { speaker: 'Mandkat', text: 'Worst case... she\'ll never let me forget this. GO!' },
+  ], () => {
+    gameState = 'scene1';
+    scene1State = 'playing';
+    murphy.hasCard = true;
+    showSceneLabel('The Mission Begins');
+  });
+}
+
+function updateScene1() {
+  if (gameState === 'scene1_intro') {
+    updateDialogue();
+    murphy.tailWag += 3;
+    return;
+  }
+
+  if (dialogue.active) {
+    updateDialogue();
+    murphy.tailWag += 2;
+    return;
+  }
+
+  if (scene1State === 'exit') return;
+
+  // Murphy movement (arrows + WASD)
+  let dx = 0, dy = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) { dx = -murphy.speed; murphy.dir = 1; }
+  if (keys['ArrowRight'] || keys['KeyD']) { dx = murphy.speed; murphy.dir = 2; }
+  if (keys['ArrowUp'] || keys['KeyW']) { dy = -murphy.speed; murphy.dir = 3; }
+  if (keys['ArrowDown'] || keys['KeyS']) { dy = murphy.speed; murphy.dir = 0; }
+
+  murphy.moving = dx !== 0 || dy !== 0;
+  if (murphy.moving) murphy.frame++;
+  murphy.tailWag += murphy.moving ? 5 : 2;
+
+  // Collision check
+  const newX = murphy.x + dx;
+  const newY = murphy.y + dy;
+  if (!collides(newX, murphy.y, 28, 28, homeMap)) murphy.x = newX;
+  if (!collides(murphy.x, newY, 28, 28, homeMap)) murphy.y = newY;
+
+  // Keep in bounds
+  murphy.x = Math.max(TILE, Math.min(murphy.x, (COLS - 2) * TILE));
+  murphy.y = Math.max(4 * TILE, Math.min(murphy.y, (ROWS - 2) * TILE));
+
+  // Uffe movement (toddle AI)
+  uffePos.moveTimer++;
+  if (uffePos.moveTimer > 90) {
+    uffePos.moveTimer = 0;
+    uffePos.vx = (Math.random() - 0.5) * 0.8;
+    uffePos.dir = uffePos.vx > 0 ? 1 : -1;
+  }
+  uffePos.x += uffePos.vx;
+  uffePos.x = Math.max(3 * TILE, Math.min(uffePos.x, 8 * TILE));
+
+  // Uffe grabs Murphy event
+  if (!uffeGrabbedMurphy && murphy.hasCard && !cardDropped) {
+    const dist = Math.abs(murphy.x - uffePos.x) + Math.abs(murphy.y - uffePos.y);
+    if (dist < 40) {
+      uffeGrabbedMurphy = true;
+      murphy.hasCard = false;
+      cardDropped = true;
+      cardOnFloor = { x: murphy.x + 5, y: murphy.y + 20 };
+      showDialogue([
+        { speaker: 'Uffe', text: 'Muppy!!' },
+        { text: 'Uffe grabs Murphy\'s tail! The card goes flying!', italic: true },
+        { text: 'Pick up the card! Press SPACE near it.', italic: true },
+      ]);
+    }
+  }
+
+  // Pick up dropped card
+  if (cardDropped && !murphy.hasCard) {
+    const dist = Math.abs(murphy.x - cardOnFloor.x) + Math.abs(murphy.y - cardOnFloor.y);
+    if (dist < 36 && wasPressed('Space')) {
+      murphy.hasCard = true;
+      cardDropped = false;
+      showDialogue([
+        { text: 'Got the card back! Now get to the door!', italic: true },
+      ]);
+    }
+  }
+
+  // Interactions
+  if (wasPressed('Space') && !cardDropped) {
+    checkScene1Interactions();
+  }
+
+  updateParticles();
+}
+
+function checkScene1Interactions() {
+  const mx = murphy.x + 14;
+  const my = murphy.y + 14;
+
+  // Nougatmus box (kitchen counter area — top right)
+  if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !scene1Interactions.nougatmus) {
+    scene1Interactions.nougatmus = true;
+    showDialogue([
+      { text: 'Ooh... those Nougatmus smell amazing...', italic: true },
+      { text: 'NO. Focus, Murphy. You have a mission.', italic: true },
+    ]);
+    for (let i = 0; i < 8; i++) addParticle(20*TILE, 4.5*TILE, 'sparkle', PAL.gold);
+  }
+
+  // Iced coffee (on counter near fridge)
+  if (mx > 22*TILE && my < 6*TILE && !scene1Interactions.coffee) {
+    scene1Interactions.coffee = true;
+    showDialogue([
+      { text: 'She forgot her iced coffee.', italic: true },
+      { text: 'She must have been in a hurry...', italic: true },
+    ]);
+  }
+
+  // Painting easel (near top-left windows)
+  if (mx > 4*TILE && mx < 7*TILE && my > 4*TILE && my < 8*TILE && !scene1Interactions.easel) {
+    scene1Interactions.easel = true;
+    showDialogue([
+      { text: 'Murphy\'s tail knocks the easel.', italic: true },
+      { text: 'Art is hard when you have a tail this powerful.', italic: true },
+    ]);
+    for (let i = 0; i < 5; i++) addParticle(5.5*TILE, 5.5*TILE, 'sparkle', '#e0c0a0');
+  }
+
+  // Monstera plants
+  if (((mx > 14*TILE && mx < 17*TILE && my < 6*TILE) ||
+       (mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
+       (mx > 1*TILE && mx < 4*TILE && my > 12*TILE && my < 15*TILE)) && !scene1Interactions.monstera) {
+    scene1Interactions.monstera = true;
+    showDialogue([
+      { text: 'Musen\'s monstera collection. She talks to them.', italic: true },
+      { text: 'Murphy does not understand.', italic: true },
+    ]);
+    for (let i = 0; i < 6; i++) addParticle(mx, my - TILE, 'sparkle', '#5a9a5a');
+  }
+
+  // Mandkat
+  if (Math.abs(mx - mandkatPos.x - 16) < 48 && Math.abs(my - mandkatPos.y - 16) < 48) {
+    showDialogue([
+      { speaker: 'Mandkat', text: 'She walks past Tivoli on the way to the airport!' },
+      { speaker: 'Mandkat', text: 'You can still catch her! HURRY!' },
+    ]);
+  }
+
+  // Front door (exit) — bottom of map
+  if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && murphy.hasCard) {
+    scene1State = 'exit';
+    showDialogue([
+      { speaker: 'Mandkat', text: 'GO MURPHY GO! Past Tivoli! HURRY!' },
+    ], () => {
+      startFade(1, () => {
+        initScene2();
+        startFade(-1);
+      });
+    });
+  } else if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && !murphy.hasCard) {
+    showDialogue([
+      { text: 'You need the card first!', italic: true },
+    ]);
+  }
+}
+
+function collides(x, y, w, h, map) {
+  const left = Math.floor(x / TILE);
+  const right = Math.floor((x + w - 1) / TILE);
+  const top = Math.floor(y / TILE);
+  const bottom = Math.floor((y + h - 1) / TILE);
+  for (let ty = top; ty <= bottom; ty++) {
+    for (let tx = left; tx <= right; tx++) {
+      if (ty < 0 || ty >= ROWS || tx < 0 || tx >= COLS) return true;
+      if (map[ty] && (map[ty][tx] === 1 || map[ty][tx] === 2)) return true;
+    }
+  }
+  return false;
+}
+
+function drawMonstera(x, y, size) {
+  // Pot
+  const potW = size * 8;
+  const potH = size * 6;
+  drawRect(x - potW/2, y, potW, potH, '#8a5a3a');
+  drawRect(x - potW/2 + 2, y + 2, potW - 4, potH - 2, '#a06a4a');
+  // Soil
+  drawRect(x - potW/2 + 3, y + 1, potW - 6, 3, '#5a3a20');
+  // Stems and leaves
+  const leafColor = '#3a8a4a';
+  const leafDark = '#2a6a3a';
+  const leafLight = '#4aaa5a';
+  for (let i = 0; i < 3 + size; i++) {
+    const angle = -Math.PI/2 + (i - (2 + size)/2) * 0.6;
+    const stemLen = size * 8 + i * 3;
+    const sx = x + Math.cos(angle) * stemLen * 0.3;
+    const sy = y - stemLen * 0.6 - i * 2;
+    // Stem
+    ctx.strokeStyle = '#2a7a3a';
+    ctx.lineWidth = size > 2 ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + Math.cos(angle) * stemLen * 0.2, y - stemLen * 0.3, sx, sy);
+    ctx.stroke();
+    // Leaf (oval with splits)
+    const leafW = size * 5 + 2;
+    const leafH = size * 3 + 2;
+    ctx.fillStyle = i % 2 === 0 ? leafColor : leafLight;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, leafW, leafH, angle * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Monstera holes/splits
+    ctx.fillStyle = i % 2 === 0 ? leafDark : leafColor;
+    if (size >= 2) {
+      drawRect(Math.floor(sx - 2), Math.floor(sy - 1), 3, 3, '#3a8a4a88');
+      drawRect(Math.floor(sx + 2), Math.floor(sy + 1), 2, 2, '#3a8a4a88');
+    }
+  }
+}
+
+function drawScene1() {
+  // Floor — light modern flooring
+  for (let y = 4; y < ROWS - 1; y++) {
+    for (let x = 1; x < COLS - 1; x++) {
+      const color = ((x + y) % 2 === 0) ? '#d4b896' : '#c8ad8a';
+      drawRect(x * TILE, y * TILE, TILE, TILE, color);
+    }
+  }
+
+  // Rug — cozy area rug near couch
+  for (let y = 9; y <= 12; y++) {
+    for (let x = 14; x <= 20; x++) {
+      const color = ((x + y) % 2 === 0) ? PAL.rug : PAL.rugLight;
+      drawRect(x * TILE, y * TILE, TILE, TILE, color);
+    }
+  }
+  ctx.strokeStyle = '#8a3030';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(14 * TILE, 9 * TILE, 7 * TILE, 4 * TILE);
+
+  // Walls — modern light walls
+  const wallColor = '#eee8dc';
+  const wallColorDark = '#ddd4c4';
+  for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y <= 3; y++) {
+      drawRect(x * TILE, y * TILE, TILE, TILE, y < 2 ? wallColorDark : wallColor);
+    }
+    drawRect(x * TILE, (ROWS - 1) * TILE, TILE, TILE, wallColorDark);
+  }
+  for (let y = 0; y < ROWS; y++) {
+    drawRect(0, y * TILE, TILE, TILE, wallColorDark);
+    // Right wall — solid for non-window parts
+    drawRect((COLS - 1) * TILE, y * TILE, TILE, TILE, wallColorDark);
+  }
+
+  // === TOP WALL WINDOWS (panoramic, x=5 to x=14) — Copenhagen skyline ===
+  const topWinY = 1 * TILE;
+  const topWinH = 2 * TILE;
+  // Sky gradient through windows
+  const skyGrad = ctx.createLinearGradient(0, topWinY, 0, topWinY + topWinH);
+  skyGrad.addColorStop(0, '#87ceeb');
+  skyGrad.addColorStop(0.6, '#b0d8f0');
+  skyGrad.addColorStop(1, '#d0e8f4');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(5 * TILE, topWinY, 10 * TILE, topWinH);
+  // Copenhagen rooftop silhouettes through top windows
+  ctx.fillStyle = '#8898a8';
+  // Rooftop shapes
+  drawRect(5 * TILE + 8, 2 * TILE + 8, 20, 16, '#9aa8b4');
+  drawRect(6 * TILE + 12, 2 * TILE, 12, 24, '#8898a8');
+  drawRect(8 * TILE, 2 * TILE + 12, 30, 12, '#9aa8b4');
+  drawRect(10 * TILE + 4, 2 * TILE + 4, 16, 20, '#8898a8');
+  drawRect(12 * TILE + 8, 1 * TILE + 20, 10, 18, '#7a8a9a'); // church spire
+  drawRect(12 * TILE + 12, 1 * TILE + 10, 4, 16, '#7a8a9a');
+  // Window frame dividers
+  ctx.strokeStyle = '#c0b8a8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(5 * TILE, topWinY, 10 * TILE, topWinH);
+  for (let wx = 7; wx <= 13; wx += 2) {
+    ctx.beginPath();
+    ctx.moveTo(wx * TILE, topWinY);
+    ctx.lineTo(wx * TILE, topWinY + topWinH);
+    ctx.stroke();
+  }
+
+  // === RIGHT WALL WINDOWS (tall, y=4 to y=12) ===
+  const rightWinX = (COLS - 1) * TILE;
+  for (let wy = 4; wy <= 12; wy++) {
+    // Sky gradient per panel
+    const panelGrad = ctx.createLinearGradient(0, wy * TILE, 0, (wy + 1) * TILE);
+    if (wy <= 6) {
+      panelGrad.addColorStop(0, '#87ceeb');
+      panelGrad.addColorStop(1, '#98d4ee');
+    } else {
+      panelGrad.addColorStop(0, '#b0d8f0');
+      panelGrad.addColorStop(1, '#c0e0f4');
+    }
+    ctx.fillStyle = panelGrad;
+    ctx.fillRect(rightWinX, wy * TILE, TILE, TILE);
+  }
+  // Building silhouettes through right windows
+  drawRect(rightWinX + 4, 8 * TILE, 12, 5 * TILE, '#8898a8');
+  drawRect(rightWinX + 16, 9 * TILE, 10, 4 * TILE, '#9aa8b4');
+  drawRect(rightWinX + 6, 10 * TILE, 8, 3 * TILE, '#7a8a9a');
+  // Frame
+  ctx.strokeStyle = '#c0b8a8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(rightWinX, 4 * TILE, TILE, 9 * TILE);
+  for (let wy = 6; wy <= 10; wy += 2) {
+    ctx.beginPath();
+    ctx.moveTo(rightWinX, wy * TILE);
+    ctx.lineTo(rightWinX + TILE, wy * TILE);
+    ctx.stroke();
+  }
+
+  // Calendar (valentine) — on wall between windows
+  drawRect(16 * TILE, 2 * TILE, 24, 28, '#fff');
+  drawRect(16 * TILE + 2, 2 * TILE + 2, 20, 8, '#e04050');
+  drawPixelText('14', 16 * TILE + 5, 2 * TILE + 14, 1, '#333');
+  drawRect(16 * TILE + 16, 2 * TILE + 20, 4, 4, PAL.cardHeart);
+
+  // Kitchen counter — compact L-shape (top right)
+  for (let x = 19; x <= 22; x++) {
+    drawRect(x * TILE, 4 * TILE, TILE, TILE, PAL.counter);
+    drawRect(x * TILE, 4 * TILE, TILE, 3, '#b09070');
+  }
+  // Vertical piece of L
+  drawRect(22 * TILE, 5 * TILE, TILE, TILE, PAL.counter);
+  drawRect(22 * TILE, 5 * TILE, 3, TILE, '#b09070');
+  drawRect(22 * TILE, 6 * TILE, TILE, TILE, PAL.counter);
+  drawRect(22 * TILE, 6 * TILE, 3, TILE, '#b09070');
+
+  // Nougatmus box on counter
+  drawRect(20 * TILE + 4, 4 * TILE + 4, 24, 18, '#8b4513');
+  drawRect(20 * TILE + 6, 4 * TILE + 6, 20, 14, '#a0522d');
+  drawPixelText('N', 20 * TILE + 12, 4 * TILE + 9, 1, PAL.gold);
+
+  // Iced coffee on counter (near fridge)
+  drawRect(23 * TILE + 4, 4 * TILE + 2, 12, 22, '#c8e8f8');
+  drawRect(23 * TILE + 6, 4 * TILE + 4, 8, 8, '#a0846c');
+  drawRect(23 * TILE + 4, 4 * TILE, 12, 3, PAL.blue);
+  drawRect(23 * TILE + 12, 3.5 * TILE + 10, 2, 14, '#e08080');
+
+  // Fridge
+  drawRect(23 * TILE, 4 * TILE, TILE, 2 * TILE, PAL.fridge);
+  drawRect(23 * TILE + 2, 4 * TILE + 2, TILE - 4, TILE - 2, PAL.fridgeDark);
+  drawRect(23 * TILE + 2, 5 * TILE + 2, TILE - 4, TILE - 4, PAL.fridgeDark);
+  drawRect(23 * TILE + TILE - 6, 4 * TILE + 8, 3, 10, '#888');
+  drawRect(23 * TILE + TILE - 6, 5 * TILE + 8, 3, 10, '#888');
+
+  // Painting easel (near top-left windows for light)
+  drawRect(5 * TILE, 5 * TILE, 8, TILE * 2, PAL.wood);
+  drawRect(5 * TILE + TILE - 8, 5 * TILE, 8, TILE * 2, PAL.wood);
+  drawRect(5 * TILE - 4, 4.5 * TILE, TILE + 8, TILE + 4, '#fff');
+  drawRect(5 * TILE, 4.5 * TILE + 4, TILE, TILE - 4, PAL.blueLight);
+  drawRect(5 * TILE + 4, 4.5 * TILE + 8, 8, 6, '#5a8a5a');
+  drawRect(5 * TILE + 14, 4.5 * TILE + 6, 10, 8, PAL.blue);
+
+  // Dining table (smaller, center-left)
+  for (let x = 7; x <= 9; x++) {
+    drawRect(x * TILE, 7 * TILE, TILE, TILE, PAL.table);
+    drawRect(x * TILE + 2, 7 * TILE + 2, TILE - 4, TILE - 4, PAL.tableDark);
+  }
+  drawRect(7 * TILE + 2, 7 * TILE + TILE - 4, 4, 6, PAL.woodDark);
+  drawRect(9 * TILE + TILE - 6, 7 * TILE + TILE - 4, 4, 6, PAL.woodDark);
+  // Breakfast mess
+  drawRect(8 * TILE + 4, 7 * TILE + 4, 10, 8, '#e8e0d0');
+  drawRect(8 * TILE + 6, 7 * TILE + 5, 6, 6, '#e8d8a0');
+
+  // Couch (right side, vertical, facing windows)
+  for (let y = 9; y <= 11; y++) {
+    drawRect(21 * TILE, y * TILE, TILE, TILE, '#7a5a4a');
+    drawRect(21 * TILE + 4, y * TILE + 2, TILE - 6, TILE - 4, '#8a6a5a');
+  }
+  // Cushions
+  drawRect(21 * TILE + 6, 9 * TILE + 4, TILE - 10, TILE - 8, '#a07060');
+  drawRect(21 * TILE + 6, 11 * TILE + 4, TILE - 10, TILE - 8, '#a07060');
+
+  // Toy box
+  drawRect(4 * TILE, 12 * TILE, TILE, TILE, '#d88040');
+  drawRect(4 * TILE + 2, 12 * TILE + 2, TILE - 4, TILE - 4, '#e89050');
+  drawRect(4 * TILE - 4, 12 * TILE + 10, 8, 8, '#e06060');
+  drawRect(4 * TILE + TILE, 12 * TILE + 14, 6, 6, PAL.blue);
+  drawRect(4 * TILE + 8, 11 * TILE + 28, 8, 6, '#60c060');
+
+  // Scattered toys
+  drawRect(8 * TILE + 10, 11 * TILE, 8, 6, '#e06060');
+  drawRect(14 * TILE, 14 * TILE + 10, 6, 6, '#60a0e0');
+  drawRect(6 * TILE + 4, 10 * TILE + 6, 10, 4, '#e0c040');
+
+  // === MONSTERA PLANTS ===
+  drawMonstera(15 * TILE + 16, 4 * TILE - 2, 3); // big one near window corner
+  drawMonstera(23 * TILE + 16, 8 * TILE, 2.5); // by right wall window
+  drawMonstera(2 * TILE + 16, 13 * TILE, 2); // near left wall
+  drawMonstera(19 * TILE + 16, 6 * TILE + 8, 1.5); // small one on counter edge
+
+  // Door (bottom center)
+  drawRect(11 * TILE, (ROWS - 1) * TILE, 3 * TILE, TILE, PAL.wood);
+  drawRect(11 * TILE + 4, (ROWS - 1) * TILE + 4, 3 * TILE - 8, TILE - 8, PAL.woodDark);
+  drawPixelText('EXIT', 11 * TILE + 16, (ROWS - 1) * TILE + 10, 1, PAL.gold);
+  const blink = Math.sin(gameTime * 0.08) > 0;
+  if (blink && murphy.hasCard) {
+    drawRect(12.5 * TILE - 4, (ROWS - 1) * TILE - 12, 8, 8, PAL.gold);
+  }
+
+  // Card on floor if dropped
+  if (cardDropped) {
+    const bob = Math.sin(gameTime * 0.1) * 2;
+    drawRect(cardOnFloor.x, cardOnFloor.y + bob, 16, 12, PAL.card);
+    drawRect(cardOnFloor.x + 2, cardOnFloor.y + bob + 2, 4, 4, PAL.cardHeart);
+    if (Math.random() < 0.1) addParticle(cardOnFloor.x + 8, cardOnFloor.y, 'sparkle', PAL.gold);
+  }
+
+  // NPCs
+  drawUffe(uffePos.x, uffePos.y, gameTime);
+  drawMandkat(mandkatPos.x, mandkatPos.y);
+
+  // Murphy
+  drawMurphy(murphy.x, murphy.y, murphy.dir, murphy.frame, murphy.hasCard, murphy.tailWag);
+
+  // Particles
+  drawParticles();
+
+  // Interaction prompts
+  if (!dialogue.active && scene1State === 'playing') {
+    const mx = murphy.x + 14;
+    const my = murphy.y + 14;
+    if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !scene1Interactions.nougatmus) {
+      drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
+    }
+    if (mx > 22*TILE && my < 6*TILE && !scene1Interactions.coffee) {
+      drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
+    }
+    if (mx > 4*TILE && mx < 7*TILE && my > 4*TILE && my < 8*TILE && !scene1Interactions.easel) {
+      drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
+    }
+    // Monstera prompt
+    if (((mx > 14*TILE && mx < 17*TILE && my < 6*TILE) ||
+         (mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
+         (mx > 1*TILE && mx < 4*TILE && my > 12*TILE && my < 15*TILE)) && !scene1Interactions.monstera) {
+      drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, '#5a9a5a');
+    }
+  }
+
+  // HUD
+  if (murphy.hasCard) {
+    drawRect(WIDTH - 60, 10, 50, 20, 'rgba(0,0,0,0.5)');
+    drawRect(WIDTH - 56, 14, 12, 10, PAL.card);
+    drawRect(WIDTH - 54, 16, 3, 3, PAL.cardHeart);
+    drawPixelText('CARD', WIDTH - 40, 15, 1, PAL.dialogText);
+  }
+
+  // Scene label + Dialogue on top
+  drawSceneLabel();
+  drawDialogue();
+}
+
+// ============================================================
+// SCENE 2: TIVOLI CHASE
+// ============================================================
+let scene2Map = [];
+let musenScene2 = { x: 0, y: 0, frame: 0, speed: 1.2 };
+let scene2Scroll = 0;
+let scene2Objects = {};
+let scene2Squirrel = { x: -100, y: 0, active: false, timer: 0 };
+let scene2Dogs = [];
+let tivoliLights = [];
+let scene2Phase = 'chase'; // chase, sheika, taxi
+
+function initScene2() {
+  gameState = 'scene2';
+  murphy.x = 2 * TILE;
+  murphy.y = 10 * TILE;
+  murphy.dir = 2;
+  murphy.frame = 0;
+  murphy.speed = 3.2; // Faster for the chase!
+  scene2Scroll = 0;
+  scene2Objects = {};
+  scene2Phase = 'chase';
+  musenScene2 = { x: WIDTH + 4 * TILE, y: 9 * TILE, frame: 0, speed: 1.2 };
+  scene2Squirrel = { x: -100, y: 0, active: false, timer: 200, triggered: false };
+  showSceneLabel('The Chase');
+
+  // Generate string lights
+  tivoliLights = [];
+  for (let i = 0; i < 80; i++) {
+    tivoliLights.push({
+      x: i * 40 + Math.random() * 20,
+      y: 2 * TILE + Math.random() * TILE,
+      color: ['#ffd700', '#ff6b6b', '#7ec8e3', '#ff9ff3', '#feca57'][Math.floor(Math.random() * 5)],
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Dog friends in park — Murphy's Hundens Dag crew
+  scene2Dogs = [
+    { x: 14 * TILE, y: 12 * TILE, talked: false, name: 'elsie' },
+    { x: 28 * TILE, y: 7 * TILE, talked: false, name: 'ludvig' },
+    { x: 42 * TILE, y: 12 * TILE, talked: false, name: 'futte' },
+  ];
+
+  particles = [];
+}
+
+function updateScene2() {
+  if (dialogue.active) {
+    updateDialogue();
+    return;
+  }
+
+  // Murphy movement (arrows + WASD)
+  let dx = 0, dy = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) { dx = -murphy.speed; murphy.dir = 1; }
+  if (keys['ArrowRight'] || keys['KeyD']) { dx = murphy.speed; murphy.dir = 2; }
+  if (keys['ArrowUp'] || keys['KeyW']) { dy = -murphy.speed; murphy.dir = 3; }
+  if (keys['ArrowDown'] || keys['KeyS']) { dy = murphy.speed; murphy.dir = 0; }
+
+  murphy.moving = dx !== 0 || dy !== 0;
+  if (murphy.moving) murphy.frame++;
+  murphy.tailWag += murphy.moving ? 5 : 2;
+
+  murphy.x += dx;
+  murphy.y += dy;
+
+  // Vertical bounds
+  murphy.y = Math.max(5 * TILE, Math.min(murphy.y, 14 * TILE));
+
+  // Scroll when Murphy moves right past center
+  if (murphy.x > WIDTH / 2 && scene2Phase === 'chase') {
+    const scrollDx = murphy.x - WIDTH / 2;
+    scene2Scroll += scrollDx;
+    murphy.x = WIDTH / 2;
+  }
+  murphy.x = Math.max(TILE, murphy.x);
+
+  // Musen moves ahead
+  if (scene2Phase === 'chase') {
+    musenScene2.frame++;
+    // Musen stays ahead of scroll
+    musenScene2.x = scene2Scroll + WIDTH + 2 * TILE;
+  }
+
+  // Squirrel event
+  if (!scene2Squirrel.triggered && scene2Scroll > 8 * TILE) {
+    scene2Squirrel.triggered = true;
+    scene2Squirrel.active = true;
+    scene2Squirrel.x = scene2Scroll + WIDTH;
+    scene2Squirrel.y = 8 * TILE;
+    showDialogue([
+      { text: 'SQUIRREL!', italic: true },
+      { text: '...No. Mission. MISSION.', italic: true },
+    ]);
+  }
+  if (scene2Squirrel.active) {
+    scene2Squirrel.x -= 4;
+    if (scene2Squirrel.x < scene2Scroll - 2 * TILE) scene2Squirrel.active = false;
+  }
+
+  // Dog friend interactions
+  if (wasPressed('Space')) {
+    for (const dog of scene2Dogs) {
+      const screenX = dog.x - scene2Scroll;
+      if (Math.abs(murphy.x - screenX) < 48 && Math.abs(murphy.y - dog.y) < 48 && !dog.talked) {
+        dog.talked = true;
+        if (dog.name === 'elsie') {
+          showDialogue([
+            { speaker: 'Murphy', text: 'Elsie!! Is it Hundens Dag already?!' },
+            { text: '...No. Not today. MISSION.', italic: true },
+          ]);
+        } else if (dog.name === 'ludvig') {
+          showDialogue([
+            { speaker: 'Murphy', text: 'Ludvig! Big boy!' },
+            { text: '...No time to play. I\'m on a mission!', italic: true },
+          ]);
+        } else if (dog.name === 'futte') {
+          showDialogue([
+            { speaker: 'Murphy', text: 'Futte! Those ears!' },
+            { text: '...Later! I have a card to deliver!', italic: true },
+          ]);
+        }
+      }
+    }
+
+    // Bench interaction
+    const benchScreenX = 20 * TILE - scene2Scroll;
+    if (Math.abs(murphy.x - benchScreenX) < 48 && murphy.y > 10 * TILE && !scene2Objects.bench) {
+      scene2Objects.bench = true;
+      showDialogue([
+        { text: 'This is where Mandkat and Musen sit every Hundens Dag...', italic: true },
+        { text: 'While Murphy plays with friends... FOCUS!', italic: true },
+      ]);
+    }
+
+    // Tivoli arch
+    const archScreenX = 30 * TILE - scene2Scroll;
+    if (Math.abs(murphy.x - archScreenX) < 60 && !scene2Objects.arch) {
+      scene2Objects.arch = true;
+      showDialogue([
+        { text: 'Tivoli! Mandkat and Musen used to work here...', italic: true },
+        { text: 'And every year we come back for Hundens Dag!', italic: true },
+      ]);
+    }
+
+    // Sheika star
+    if (scene2Scroll > 40 * TILE && !scene2Objects.sheika) {
+      scene2Objects.sheika = true;
+      showDialogue([
+        { text: 'Murphy looks up at the morning sky...', italic: true },
+        { text: 'A small star still shines. A tiny ghostly chihuahua winks.', italic: true },
+        { text: 'Thanks, Sheika. I know which way to go.', italic: true },
+      ]);
+    }
+  }
+
+  // Sheika star auto-trigger if player keeps moving without pressing Space
+  if (scene2Scroll > 42 * TILE && !scene2Objects.sheika) {
+    scene2Objects.sheika = true;
+    showDialogue([
+      { text: 'Murphy looks up at the morning sky...', italic: true },
+      { text: 'A small star still shines. A tiny ghostly chihuahua winks.', italic: true },
+      { text: 'Thanks, Sheika. I know which way to go.', italic: true },
+    ]);
+  }
+
+  // Taxi scene trigger
+  if (scene2Scroll > 55 * TILE && !scene2Objects.taxi) {
+    scene2Objects.taxi = true;
+    showDialogue([
+      { text: 'Musen is getting into a taxi!', italic: true },
+      { text: 'Murphy sprints with everything he\'s got!', italic: true },
+    ], () => {
+      startFade(1, () => {
+        initScene3();
+        startFade(-1);
+      });
+    });
+  }
+
+  // Tivoli light twinkle particles
+  if (Math.random() < 0.1) {
+    const lx = scene2Scroll + Math.random() * WIDTH;
+    addParticle(lx - scene2Scroll, 2 * TILE + Math.random() * TILE, 'sparkle', PAL.gold);
+  }
+
+  updateParticles();
+}
+
+function drawScene2() {
+  // Sky
+  const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  gradient.addColorStop(0, '#1a1a3e');
+  gradient.addColorStop(0.3, '#2a2a5e');
+  gradient.addColorStop(1, '#3a2a4e');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Stars in sky
+  for (let i = 0; i < 30; i++) {
+    const sx = ((i * 137 + 50) % WIDTH);
+    const sy = ((i * 89 + 20) % (5 * TILE));
+    const twinkle = Math.sin(gameTime * 0.03 + i) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle;
+    drawRect(sx, sy, 2, 2, '#fff');
+    ctx.globalAlpha = 1;
+  }
+
+  // Tivoli backdrop (Ferris wheel silhouette, buildings)
+  drawTivoliBackdrop(scene2Scroll);
+
+  // String lights
+  for (const light of tivoliLights) {
+    const screenX = light.x - scene2Scroll * 0.8;
+    if (screenX < -20 || screenX > WIDTH + 20) continue;
+    const twinkle = Math.sin(gameTime * 0.05 + light.phase) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle;
+    // Wire
+    drawRect(screenX - 1, light.y - 2, 2, 4, '#555');
+    // Bulb
+    drawRect(screenX - 3, light.y, 6, 6, light.color);
+    // Glow
+    ctx.fillStyle = light.color;
+    ctx.globalAlpha = twinkle * 0.15;
+    ctx.beginPath();
+    ctx.arc(screenX, light.y + 3, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Path / ground
+  for (let x = -1; x < COLS + 2; x++) {
+    for (let y = 11; y < ROWS; y++) {
+      const wx = x * TILE;
+      const color = y === 11 ? '#5a7a50' : y < 15 ? ((x + y) % 2 === 0 ? PAL.path : PAL.pathDark) : PAL.grassDark;
+      drawRect(wx, y * TILE, TILE, TILE, color);
+    }
+  }
+
+  // Grass details
+  for (let x = 0; x < COLS + 2; x++) {
+    const gx = x * TILE;
+    if ((x + 3) % 4 === 0) {
+      drawRect(gx + 4, 11 * TILE - 4, 2, 6, '#4a8a50');
+      drawRect(gx + 8, 11 * TILE - 8, 2, 10, '#3a7a40');
+      drawRect(gx + 12, 11 * TILE - 3, 2, 5, '#5a9a60');
+    }
+  }
+
+  // Tivoli arch
+  const archX = 30 * TILE - scene2Scroll;
+  if (archX > -6 * TILE && archX < WIDTH + TILE) {
+    // Arch pillars
+    drawRect(archX, 4 * TILE, 2 * TILE, 7 * TILE, '#6a4a3a');
+    drawRect(archX + 6 * TILE, 4 * TILE, 2 * TILE, 7 * TILE, '#6a4a3a');
+    // Arch top
+    drawRect(archX, 3 * TILE, 8 * TILE, 2 * TILE, '#8a6a5a');
+    // "TIVOLI" text
+    drawPixelText('TIVOLI', archX + TILE + 16, 3 * TILE + 10, 2, PAL.gold);
+    // Lights on arch
+    for (let i = 0; i < 8; i++) {
+      const twinkle = Math.sin(gameTime * 0.08 + i * 0.5) > 0;
+      if (twinkle) {
+        drawRect(archX + i * TILE + 4, 3 * TILE + 4, 4, 4, PAL.gold);
+      }
+    }
+  }
+
+  // Bench
+  const benchX = 20 * TILE - scene2Scroll;
+  if (benchX > -2 * TILE && benchX < WIDTH + TILE) {
+    drawRect(benchX, 11 * TILE + 8, 3 * TILE, 4, PAL.wood);
+    drawRect(benchX, 11 * TILE + 16, 3 * TILE, 4, PAL.wood);
+    drawRect(benchX, 11 * TILE, 3 * TILE, 4, PAL.wood);
+    drawRect(benchX + 4, 11 * TILE + 4, 4, 20, PAL.woodDark);
+    drawRect(benchX + 3 * TILE - 8, 11 * TILE + 4, 4, 20, PAL.woodDark);
+  }
+
+  // Dog friends
+  for (const dog of scene2Dogs) {
+    const dx = dog.x - scene2Scroll;
+    if (dx > -TILE && dx < WIDTH + TILE) {
+      if (dog.name === 'elsie') drawElsie(dx, dog.y);
+      else if (dog.name === 'ludvig') drawLudvig(dx, dog.y);
+      else if (dog.name === 'futte') drawFutte(dx, dog.y);
+    }
+  }
+
+  // Squirrel
+  if (scene2Squirrel.active) {
+    const sx = scene2Squirrel.x - scene2Scroll;
+    drawSquirrel(sx, scene2Squirrel.y);
+  }
+
+  // Sheika star (appears when relevant)
+  if (scene2Objects.sheika || scene2Scroll > 38 * TILE) {
+    const sheikaAlpha = Math.min(1, (scene2Scroll - 38 * TILE) / (4 * TILE));
+    drawSheika(WIDTH / 2 - 10, TILE, sheikaAlpha);
+  }
+
+  // Musen (ahead of Murphy, if visible)
+  const musenScreenX = musenScene2.x - scene2Scroll;
+  if (musenScreenX < WIDTH + 4 * TILE && musenScreenX > -2 * TILE) {
+    drawMusen(musenScreenX, musenScene2.y, 2, musenScene2.frame);
+  }
+
+  // Murphy
+  drawMurphy(murphy.x, murphy.y, murphy.dir, murphy.frame, murphy.hasCard, murphy.tailWag);
+
+  // Particles
+  drawParticles();
+
+  // HUD
+  drawRect(WIDTH - 60, 10, 50, 20, 'rgba(0,0,0,0.5)');
+  drawRect(WIDTH - 56, 14, 12, 10, PAL.card);
+  drawRect(WIDTH - 54, 16, 3, 3, PAL.cardHeart);
+  drawPixelText('CARD', WIDTH - 40, 15, 1, PAL.dialogText);
+
+  // Scene label
+  drawSceneLabel();
+
+  drawDialogue();
+}
+
+function drawTivoliBackdrop(scroll) {
+  // Ferris wheel (parallax, moves slower)
+  const fwX = 25 * TILE - scroll * 0.3;
+  if (fwX > -8 * TILE && fwX < WIDTH + 8 * TILE) {
+    const rotation = gameTime * 0.003;
+    ctx.strokeStyle = '#4a3a5a';
+    ctx.lineWidth = 3;
+    const cx = fwX + 4 * TILE;
+    const cy = 5 * TILE;
+    const r = 4 * TILE;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    // Spokes
+    for (let i = 0; i < 8; i++) {
+      const angle = rotation + i * Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
+      ctx.stroke();
+      // Gondola light
+      const gx = cx + Math.cos(angle) * r;
+      const gy = cy + Math.sin(angle) * r;
+      drawRect(gx - 3, gy - 3, 6, 6, '#6a5a8a');
+      const twinkle = Math.sin(gameTime * 0.06 + i) > 0;
+      if (twinkle) drawRect(gx - 1, gy - 1, 2, 2, PAL.gold);
+    }
+    // Support
+    ctx.beginPath();
+    ctx.moveTo(cx - 2 * TILE, 11 * TILE);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx + 2 * TILE, 11 * TILE);
+    ctx.stroke();
+  }
+
+  // Building silhouettes (parallax)
+  const buildings = [
+    { x: 5 * TILE, w: 4 * TILE, h: 6 * TILE },
+    { x: 12 * TILE, w: 3 * TILE, h: 5 * TILE },
+    { x: 40 * TILE, w: 5 * TILE, h: 7 * TILE },
+    { x: 50 * TILE, w: 3 * TILE, h: 4 * TILE },
+    { x: 60 * TILE, w: 4 * TILE, h: 6 * TILE },
+  ];
+  for (const b of buildings) {
+    const bx = b.x - scroll * 0.2;
+    if (bx > -b.w && bx < WIDTH + b.w) {
+      drawRect(bx, 11 * TILE - b.h, b.w, b.h, '#2a2040');
+      // Windows
+      for (let wy = 0; wy < b.h - TILE; wy += TILE) {
+        for (let wx = TILE / 2; wx < b.w - TILE / 2; wx += TILE) {
+          const lit = Math.sin(wx * 3 + wy * 7 + b.x) > 0;
+          if (lit) drawRect(bx + wx, 11 * TILE - b.h + wy + 4, 8, 8, '#ffd7004a');
+        }
+      }
+    }
+  }
+}
+
+function drawElsie(x, y) {
+  // Elsie — small fluffy cotton de tulear, white with grey marble patches
+  const tw = Math.sin(gameTime * 0.12) * 3;
+  // Legs
+  drawRect(x + 2, y + 10, 3, 5, '#e8e0e0');
+  drawRect(x + 11, y + 10, 3, 5, '#e8e0e0');
+  // Body — fluffy white
+  drawRect(x - 1, y + 3, 18, 9, '#f0ece8');
+  drawRect(x + 1, y + 2, 14, 10, '#f8f4f0');
+  // Grey marble patches
+  drawRect(x + 3, y + 4, 5, 4, '#b8b0a8');
+  drawRect(x + 10, y + 6, 4, 3, '#c0b8b0');
+  // Head
+  drawRect(x + 3, y - 3, 10, 7, '#f8f4f0');
+  drawRect(x + 2, y - 1, 3, 3, '#f0ece8'); // fluffy cheek
+  drawRect(x + 11, y - 1, 3, 3, '#f0ece8');
+  // Eyes
+  drawRect(x + 5, y - 1, 2, 2, '#333');
+  drawRect(x + 9, y - 1, 2, 2, '#333');
+  // Nose
+  drawRect(x + 7, y + 1, 2, 1, '#333');
+  // Ears (floppy)
+  drawRect(x + 1, y - 4, 3, 5, '#d0c8c0');
+  drawRect(x + 12, y - 4, 3, 5, '#d0c8c0');
+  // Tail — fluffy poof
+  drawRect(x - 3 + tw, y + 2, 4, 4, '#f0ece8');
+  drawRect(x - 4 + tw, y + 1, 3, 3, '#f8f4f0');
+}
+
+function drawLudvig(x, y) {
+  // Ludvig — very big doodle, dark shaggy
+  const tw = Math.sin(gameTime * 0.1) * 5;
+  // Legs (tall)
+  drawRect(x + 2, y + 14, 5, 8, '#3a3030');
+  drawRect(x + 6, y + 16, 4, 6, '#3a3030');
+  drawRect(x + 17, y + 14, 5, 8, '#3a3030');
+  drawRect(x + 13, y + 16, 4, 6, '#3a3030');
+  // Body — big and shaggy
+  drawRect(x - 2, y + 2, 28, 14, '#4a3a30');
+  drawRect(x, y + 1, 24, 14, '#5a4a3a');
+  // Shaggy texture
+  drawRect(x + 2, y, 4, 3, '#5a4a3a');
+  drawRect(x + 8, y - 1, 5, 3, '#4a3a30');
+  drawRect(x + 16, y + 1, 4, 2, '#5a4a3a');
+  drawRect(x + 20, y + 3, 5, 3, '#4a3a30');
+  // Head
+  drawRect(x + 5, y - 8, 14, 11, '#5a4a3a');
+  drawRect(x + 7, y - 9, 10, 10, '#4a3a30');
+  // Shaggy head fluff
+  drawRect(x + 4, y - 10, 4, 4, '#5a4a3a');
+  drawRect(x + 16, y - 10, 4, 4, '#5a4a3a');
+  drawRect(x + 8, y - 11, 8, 3, '#4a3a30');
+  // Eyes
+  drawRect(x + 8, y - 5, 3, 2, '#fff');
+  drawRect(x + 13, y - 5, 3, 2, '#fff');
+  drawRect(x + 9, y - 4, 1, 1, '#222');
+  drawRect(x + 14, y - 4, 1, 1, '#222');
+  // Nose
+  drawRect(x + 10, y - 2, 4, 2, '#222');
+  // Floppy ears
+  drawRect(x + 3, y - 7, 4, 8, '#4a3a30');
+  drawRect(x + 17, y - 7, 4, 8, '#4a3a30');
+  // Tail — big wag
+  drawRect(x - 4 + tw, y + 1, 5, 5, '#5a4a3a');
+  drawRect(x - 6 + tw, y - 1, 4, 5, '#4a3a30');
+}
+
+function drawFutte(x, y) {
+  // Futte — tiny papillon with big butterfly ears
+  const tw = Math.sin(gameTime * 0.18) * 3;
+  // Legs (tiny)
+  drawRect(x + 2, y + 8, 2, 4, '#d8c0a0');
+  drawRect(x + 8, y + 8, 2, 4, '#d8c0a0');
+  // Body — very small
+  drawRect(x, y + 3, 12, 7, '#e8d0b0');
+  drawRect(x + 1, y + 2, 10, 7, '#f0d8b8');
+  // Head
+  drawRect(x + 2, y - 3, 8, 6, '#f0d8b8');
+  // BIG butterfly ears — papillon signature!
+  drawRect(x - 3, y - 8, 6, 8, '#c08040');
+  drawRect(x - 2, y - 9, 4, 4, '#d09050');
+  drawRect(x - 4, y - 7, 3, 5, '#b07030');
+  // Ear fringe
+  drawRect(x - 5, y - 8, 2, 4, '#e0a060');
+  drawRect(x + 9, y - 8, 6, 8, '#c08040');
+  drawRect(x + 10, y - 9, 4, 4, '#d09050');
+  drawRect(x + 13, y - 7, 3, 5, '#b07030');
+  drawRect(x + 15, y - 8, 2, 4, '#e0a060');
+  // White blaze down face
+  drawRect(x + 4, y - 3, 4, 5, '#fff');
+  // Eyes
+  drawRect(x + 4, y - 1, 2, 1, '#333');
+  drawRect(x + 7, y - 1, 2, 1, '#333');
+  // Nose
+  drawRect(x + 5, y + 1, 2, 1, '#333');
+  // Plumed tail
+  drawRect(x - 2 + tw, y + 1, 3, 3, '#e0c0a0');
+  drawRect(x - 3 + tw, y - 1, 4, 4, '#d0b090');
+  drawRect(x - 4 + tw, y - 2, 3, 3, '#e0c8a8');
+}
+
+function drawSquirrel(x, y) {
+  // Quick squirrel
+  drawRect(x + 2, y + 8, 3, 4, '#8a6030');
+  drawRect(x + 9, y + 8, 3, 4, '#8a6030');
+  drawRect(x, y + 2, 14, 8, '#a07040');
+  drawRect(x + 4, y - 2, 8, 6, '#a07040');
+  drawRect(x + 6, y, 2, 2, '#333');
+  drawRect(x + 10, y, 2, 2, '#333');
+  // Bushy tail
+  drawRect(x - 4, y - 6, 6, 10, '#b08050');
+  drawRect(x - 6, y - 8, 4, 6, '#c09060');
+}
+
+// ============================================================
+// SCENE 3: AIRPORT + MONTAGE
+// ============================================================
+let scene3Phase = 'intro'; // intro, card, montage, family, end
+let montageIndex = 0;
+let montageTimer = 0;
+let montageAlpha = 0;
+let montageStars = [];
+let familyTimer = 0;
+
+const montageTexts = [
+  { text: 'We still don\'t know where we first met...' },
+  { text: 'But Tivoli will always be our place. Summer 2014.' },
+  { text: 'Worst case... I\'ll love you forever.' },
+  { vignette: 'uffe' },
+  { text: 'From two to three... and Murphy makes four.' },
+  { vignette: 'sheika' },
+  { text: 'And Sheika watches over us all.' },
+  { vignette: 'stars' },
+  { text: 'You are my sky full of stars.' },
+  { text: 'Happy Valentine\'s Day, Musen.' },
+  { text: '-- Mandkat', heart: true },
+  { text: 'P.S. Murphy deserves a treat for this.' },
+];
+
+function initScene3() {
+  gameState = 'scene3_intro';
+  scene3Phase = 'intro';
+  murphy.x = WIDTH / 2 - 16;
+  murphy.y = 10 * TILE;
+  murphy.dir = 2;
+  montageIndex = 0;
+  montageTimer = 0;
+  montageAlpha = 0;
+  particles = [];
+  showSceneLabel('Just in Time');
+
+  // Generate montage stars
+  montageStars = [];
+  for (let i = 0; i < 200; i++) {
+    montageStars.push({
+      x: Math.random() * WIDTH,
+      y: Math.random() * HEIGHT,
+      size: Math.random() * 3 + 1,
+      speed: Math.random() * 0.5 + 0.1,
+      phase: Math.random() * Math.PI * 2,
+      brightness: Math.random(),
+    });
+  }
+
+  showDialogue([
+    { text: 'Murphy slides to a halt at the departure drop-off!', italic: true },
+    { speaker: 'Musen', text: 'Murphy?! What are you doing here?!' },
+    { text: 'Murphy drops the card at her feet...', italic: true },
+    { text: 'Press SPACE to deliver the card.', italic: true },
+  ], () => {
+    gameState = 'scene3_card';
+    scene3Phase = 'card';
+  });
+}
+
+function updateScene3() {
+  murphy.tailWag += 3;
+
+  if (dialogue.active) {
+    updateDialogue();
+    return;
+  }
+
+  if (scene3Phase === 'card') {
+    if (wasPressed('Space')) {
+      scene3Phase = 'montage_transition';
+      murphy.hasCard = false;
+      startFade(1, () => {
+        gameState = 'montage';
+        scene3Phase = 'montage';
+        montageIndex = 0;
+        montageTimer = 0;
+        montageAlpha = 0;
+        startFade(-1);
+      });
+    }
+  }
+
+  updateParticles();
+}
+
+function drawScene3() {
+  // Airport exterior
+  const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  grad.addColorStop(0, '#6080a0');
+  grad.addColorStop(1, '#90a0b0');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Airport building
+  drawRect(0, 2 * TILE, WIDTH, 8 * TILE, PAL.concrete);
+  drawRect(0, 2 * TILE, WIDTH, TILE, PAL.concreteDark);
+  // Glass panels
+  for (let x = 0; x < COLS; x += 3) {
+    drawRect(x * TILE + 4, 3 * TILE, 2 * TILE + 24, 5 * TILE, PAL.glass);
+    drawRect(x * TILE + 6, 3 * TILE + 4, 2 * TILE + 20, 5 * TILE - 8, PAL.glassDark);
+  }
+  // "CPH AIRPORT" text
+  drawPixelTextCentered('CPH Airport', 2 * TILE + 8, 2, '#fff');
+
+  // Ground
+  for (let y = 10; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      drawRect(x * TILE, y * TILE, TILE, TILE, (x + y) % 2 === 0 ? '#a0a0a0' : '#969696');
+    }
+  }
+
+  // Taxi
+  drawRect(WIDTH / 2 + 4 * TILE, 10 * TILE, 4 * TILE, 2.5 * TILE, '#ffd700');
+  drawRect(WIDTH / 2 + 4 * TILE + 8, 10 * TILE + 4, 3.5 * TILE, 1.5 * TILE, '#e8c800');
+  // Taxi windows
+  drawRect(WIDTH / 2 + 4 * TILE + 12, 10 * TILE + 8, TILE, TILE - 4, '#80a0c0');
+  drawRect(WIDTH / 2 + 4 * TILE + TILE + 16, 10 * TILE + 8, TILE, TILE - 4, '#80a0c0');
+  // Wheels
+  drawRect(WIDTH / 2 + 4 * TILE + 8, 12.5 * TILE - 4, 14, 10, '#333');
+  drawRect(WIDTH / 2 + 7 * TILE, 12.5 * TILE - 4, 14, 10, '#333');
+  // "TAXA" on roof
+  drawRect(WIDTH / 2 + 5.5 * TILE, 9.5 * TILE, TILE + 16, 16, '#fff');
+  drawPixelText('TAXA', WIDTH / 2 + 5.5 * TILE + 4, 9.5 * TILE + 4, 1, '#333');
+
+  // Musen by taxi
+  drawMusen(WIDTH / 2 + 2.5 * TILE, 9.5 * TILE, 1, gameTime);
+
+  // Murphy
+  drawMurphy(murphy.x, murphy.y, murphy.dir, murphy.frame, scene3Phase === 'card', murphy.tailWag);
+
+  // Card delivery prompt
+  if (scene3Phase === 'card') {
+    const blink = Math.sin(gameTime * 0.1) > 0;
+    if (blink) drawPixelTextCentered('Press SPACE to deliver the card', murphy.y - 20, 2, PAL.gold);
+  }
+
+  drawParticles();
+  drawSceneLabel();
+  drawDialogue();
+}
+
+// ============================================================
+// MONTAGE
+// ============================================================
+function updateMontage() {
+  montageTimer++;
+
+  const currentSlide = montageTexts[montageIndex];
+
+  if (currentSlide.vignette) {
+    // Vignette slides
+    if (montageTimer < 30) {
+      montageAlpha = montageTimer / 30;
+    } else if (montageTimer > 150) {
+      montageAlpha = Math.max(0, 1 - (montageTimer - 150) / 30);
+    } else {
+      montageAlpha = 1;
+    }
+
+    if (montageTimer > 180 || (montageTimer > 40 && wasPressed('Space'))) {
+      advanceMontage();
+    }
+  } else {
+    // Text slides
+    if (montageTimer < 40) {
+      montageAlpha = montageTimer / 40;
+    } else if (montageTimer > 160) {
+      montageAlpha = Math.max(0, 1 - (montageTimer - 160) / 40);
+    } else {
+      montageAlpha = 1;
+    }
+
+    if (montageTimer > 200 || (montageTimer > 60 && wasPressed('Space'))) {
+      advanceMontage();
+    }
+  }
+
+  // Stars accumulate
+  if (montageIndex >= 7 && Math.random() < 0.3) {
+    addParticle(Math.random() * WIDTH, Math.random() * HEIGHT, 'star', PAL.star);
+  }
+
+  updateParticles();
+}
+
+function advanceMontage() {
+  montageIndex++;
+  montageTimer = 0;
+  montageAlpha = 0;
+  if (montageIndex >= montageTexts.length) {
+    startFade(1, () => {
+      gameState = 'ending';
+      familyTimer = 0;
+      startFade(-1);
+    });
+  }
+}
+
+function drawMontage() {
+  // Dark sky
+  ctx.fillStyle = '#0a0a1a';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Stars — more appear as montage progresses
+  const starCount = Math.min(montageStars.length, Math.floor(montageIndex / montageTexts.length * 200) + 20);
+  for (let i = 0; i < starCount; i++) {
+    const s = montageStars[i];
+    const twinkle = Math.sin(gameTime * 0.03 * s.speed + s.phase) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle * s.brightness;
+    drawRect(s.x, s.y, s.size, s.size, PAL.star);
+    ctx.globalAlpha = 1;
+  }
+
+  drawParticles();
+
+  if (montageIndex >= montageTexts.length) return;
+  const slide = montageTexts[montageIndex];
+  ctx.globalAlpha = montageAlpha;
+
+  if (slide.vignette) {
+    // Vignette scenes
+    if (slide.vignette === 'uffe') {
+      drawVignetteUffeSteps();
+    } else if (slide.vignette === 'sheika') {
+      drawVignetteSheikaStar();
+    } else if (slide.vignette === 'stars') {
+      drawPixelTextWrappedCentered('The sky fills with stars...', HEIGHT / 2 - 10, 2, PAL.starGlow, WIDTH - 80);
+    }
+  } else {
+    // Text with glow
+    const color = slide.heart ? PAL.cardHeart : slide.text.includes('P.S.') ? PAL.blue : '#fff';
+
+    // Text glow
+    ctx.globalAlpha = montageAlpha * 0.3;
+    drawPixelTextWrappedCentered(slide.text, HEIGHT / 2 - 12, 2, PAL.starGlow, WIDTH - 100);
+    ctx.globalAlpha = montageAlpha;
+    drawPixelTextWrappedCentered(slide.text, HEIGHT / 2 - 14, 2, color, WIDTH - 100);
+
+    // Draw heart next to "-- Mandkat"
+    if (slide.heart) {
+      const textW = measureText(slide.text, 2);
+      const heartX = (WIDTH + textW) / 2 + 8;
+      drawHeart(heartX, HEIGHT / 2 - 20, 2, PAL.cardHeart);
+    }
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+function drawVignetteUffeSteps() {
+  // Little Uffe taking her first steps — pixel scene
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2;
+
+  // Floor
+  drawRect(cx - 80, cy + 20, 160, 40, PAL.floor);
+
+  // Mandkat reaching out
+  drawRect(cx + 40, cy - 16, 16, 10, PAL.mandkat);
+  drawRect(cx + 38, cy - 6, 20, 14, '#6a9a4a');
+  // Arms out
+  drawRect(cx + 30, cy - 2, 12, 4, PAL.mandkat);
+
+  // Uffe toddling
+  const wobble = Math.sin(gameTime * 0.08) * 3;
+  drawRect(cx - 30 + wobble, cy - 4, 12, 8, '#f0a0b0');
+  drawRect(cx - 28 + wobble, cy - 14, 14, 12, PAL.uffe);
+  drawRect(cx - 26 + wobble, cy - 18, 10, 6, PAL.uffeHair);
+  // Arms up for balance
+  drawRect(cx - 36 + wobble, cy - 8, 8, 4, PAL.uffe);
+  drawRect(cx - 16 + wobble, cy - 8, 8, 4, PAL.uffe);
+
+  // Musen watching
+  drawRect(cx - 80, cy - 14, 16, 12, PAL.musenTop);
+  drawRect(cx - 78, cy - 24, 14, 12, PAL.musen);
+  drawRect(cx - 76, cy - 28, 16, 8, PAL.musenHair);
+
+  // Hearts floating
+  for (let i = 0; i < 3; i++) {
+    const hx = cx - 20 + i * 30;
+    const hy = cy - 40 - Math.sin(gameTime * 0.04 + i) * 10;
+    drawRect(hx, hy, 4, 4, PAL.cardHeart);
+    drawRect(hx + 4, hy, 4, 4, PAL.cardHeart);
+    drawRect(hx + 1, hy + 4, 6, 4, PAL.cardHeart);
+    drawRect(hx + 2, hy + 8, 4, 2, PAL.cardHeart);
+  }
+}
+
+function drawVignetteSheikaStar() {
+  // Sheika as a star watching over the family
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2;
+
+  // Draw small Sheika glowing
+  drawSheika(cx - 10, cy - 30, 1);
+
+  // Family below (tiny)
+  drawRect(cx - 30, cy + 30, 8, 6, PAL.musenTop); // Musen
+  drawRect(cx - 10, cy + 30, 8, 6, '#6a9a4a'); // Mandkat
+  drawRect(cx + 8, cy + 32, 6, 4, '#f0a0b0'); // Uffe
+  drawRect(cx + 20, cy + 32, 8, 5, PAL.murphy); // Murphy
+
+  // Light beam from Sheika to family
+  ctx.globalAlpha = 0.1;
+  ctx.fillStyle = PAL.starGlow;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 10);
+  ctx.lineTo(cx - 40, cy + 36);
+  ctx.lineTo(cx + 40, cy + 36);
+  ctx.fill();
+  ctx.globalAlpha = montageAlpha;
+}
+
+// ============================================================
+// ENDING SCREEN
+// ============================================================
+function updateEnding() {
+  familyTimer++;
+  murphy.tailWag += 2;
+
+  // Sparkle particles
+  if (Math.random() < 0.15) {
+    addParticle(Math.random() * WIDTH, Math.random() * HEIGHT * 0.5, 'star', PAL.star);
+  }
+
+  if (familyTimer > 120 && wasPressed('Space')) {
+    // Restart
+    startFade(1, () => {
+      gameState = 'title';
+      startFade(-1);
+    });
+  }
+
+  updateParticles();
+}
+
+function drawEnding() {
+  // Dark warm background
+  ctx.fillStyle = '#1a1020';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Stars
+  for (let i = 0; i < 100; i++) {
+    const s = montageStars[i];
+    if (!s) continue;
+    const twinkle = Math.sin(gameTime * 0.03 * s.speed + s.phase) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle * s.brightness;
+    drawRect(s.x, s.y * 0.6, s.size, s.size, PAL.star);
+    ctx.globalAlpha = 1;
+  }
+
+  drawParticles();
+
+  // Family portrait
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2 - 40;
+
+  // Ground / platform
+  drawRect(cx - 100, cy + 50, 200, 8, '#3a2a20');
+  drawRect(cx - 96, cy + 46, 192, 6, '#4a3a30');
+
+  // Musen (left center)
+  drawMusen(cx - 60, cy - 10, 0, 0);
+
+  // Mandkat (right center)
+  drawMandkat(cx + 20, cy - 6);
+
+  // Uffe (between them)
+  drawUffe(cx - 6, cy + 14, gameTime);
+
+  // Murphy (front)
+  drawMurphy(cx - 16, cy + 26, 0, 0, false, murphy.tailWag);
+
+  // Sheika star above
+  const sheikaY = cy - 80 + Math.sin(gameTime * 0.02) * 5;
+  drawSheika(cx - 10, sheikaY, 0.6);
+
+  // Connecting light from Sheika
+  ctx.globalAlpha = 0.08;
+  ctx.fillStyle = PAL.starGlow;
+  ctx.beginPath();
+  ctx.moveTo(cx, sheikaY + 20);
+  ctx.lineTo(cx - 60, cy + 50);
+  ctx.lineTo(cx + 60, cy + 50);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Text
+  const textAlpha = Math.min(1, familyTimer / 60);
+  ctx.globalAlpha = textAlpha;
+
+  drawPixelTextWrappedCentered(
+    'Have fun in LA, Musen.',
+    cy + 90, 2, '#fff', WIDTH - 60
+  );
+  drawPixelTextWrappedCentered(
+    'We\'ll be here in Carlsbergbyen when you come home.',
+    cy + 115, 2, PAL.blue, WIDTH - 60
+  );
+
+  // Heart
+  if (familyTimer > 90) {
+    const heartAlpha = Math.min(1, (familyTimer - 90) / 30);
+    ctx.globalAlpha = heartAlpha;
+    drawHeart(cx - 8, cy + 145, 2, PAL.cardHeart);
+  }
+
+  ctx.globalAlpha = 1;
+
+  if (familyTimer > 120) {
+    const blink = Math.sin(gameTime * 0.08) > 0;
+    if (blink) drawPixelTextCentered('Press SPACE to play again', HEIGHT - 30, 1, '#888');
+  }
+}
+
+function drawHeart(x, y, s, color) {
+  ctx.fillStyle = color;
+  // Simple pixel heart
+  const heart = [
+    [0,1,1,0,0,0,1,1,0],
+    [1,1,1,1,0,1,1,1,1],
+    [1,1,1,1,1,1,1,1,1],
+    [0,1,1,1,1,1,1,1,0],
+    [0,0,1,1,1,1,1,0,0],
+    [0,0,0,1,1,1,0,0,0],
+    [0,0,0,0,1,0,0,0,0],
+  ];
+  for (let hy = 0; hy < heart.length; hy++) {
+    for (let hx = 0; hx < heart[hy].length; hx++) {
+      if (heart[hy][hx]) {
+        ctx.fillRect(x + hx * s, y + hy * s, s, s);
+      }
+    }
+  }
+}
+
+// ============================================================
+// TITLE SCREEN
+// ============================================================
+let titleStars = [];
+for (let i = 0; i < 60; i++) {
+  titleStars.push({ x: Math.random() * WIDTH, y: Math.random() * HEIGHT, phase: Math.random() * Math.PI * 2, size: Math.random() * 2 + 1 });
+}
+
+function updateTitle() {
+  if (wasPressed('Space')) {
+    startFade(1, () => {
+      initScene1();
+      startFade(-1);
+    });
+  }
+}
+
+function drawTitle() {
+  // Warm dark background
+  const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  grad.addColorStop(0, '#1a1020');
+  grad.addColorStop(0.5, '#2a1830');
+  grad.addColorStop(1, '#1a1428');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Stars
+  for (const s of titleStars) {
+    const twinkle = Math.sin(gameTime * 0.03 + s.phase) * 0.3 + 0.7;
+    ctx.globalAlpha = twinkle;
+    drawRect(s.x, s.y, s.size, s.size, PAL.star);
+  }
+  ctx.globalAlpha = 1;
+
+  // Murphy pixel art (big, center)
+  const mx = WIDTH / 2 - 48;
+  const my = HEIGHT / 2 - 80;
+
+  // Draw bigger Murphy for title
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.scale(3, 3);
+
+  // Body
+  drawRect(4, 10, 24, 14, PAL.murphy);
+  drawRect(6, 8, 20, 16, '#333');
+  // Collar
+  drawRect(6, 10, 20, 3, PAL.blue);
+  drawRect(14, 12, 4, 3, PAL.gold);
+  // Legs
+  const legOff = Math.sin(gameTime * 0.05) * 1;
+  drawRect(6, 20 + legOff, 5, 8, PAL.murphy);
+  drawRect(20, 20 - legOff, 5, 8, PAL.murphy);
+  drawRect(8, 20 - legOff, 4, 7, '#333');
+  drawRect(18, 20 + legOff, 4, 7, '#333');
+  // Head
+  drawRect(6, 0, 20, 14, PAL.murphy);
+  drawRect(8, -2, 16, 14, '#333');
+  // Ears
+  drawRect(4, -2, 6, 8, PAL.murphy);
+  drawRect(22, -2, 6, 8, PAL.murphy);
+  // Eyes
+  drawRect(10, 4, 4, 4, '#fff');
+  drawRect(18, 4, 4, 4, '#fff');
+  drawRect(11, 5, 2, 2, '#111');
+  drawRect(19, 5, 2, 2, '#111');
+  // Nose
+  drawRect(13, 8, 6, 4, '#444');
+  drawRect(14, 9, 4, 2, '#222');
+  // Card in mouth!
+  drawRect(10, 11, 14, 8, PAL.card);
+  drawRect(12, 12, 3, 3, PAL.cardHeart);
+  drawRect(18, 13, 4, 2, '#ddd');
+  // Tail wag
+  const wag = Math.sin(gameTime * 0.12) * 4;
+  drawRect(2 + wag, 6, 4, 8, PAL.murphy);
+  drawRect(wag, 4, 4, 4, '#333');
+
+  ctx.restore();
+
+  // Title text
+  drawPixelTextCentered('Murphy\'s Valentine Mission', my - 50, 3, PAL.gold);
+
+  // Subtitle
+  drawPixelTextCentered('A Stardew-ish Valentine\'s Adventure', my - 22, 2, PAL.blue);
+
+  // Controls hint
+  drawPixelTextCentered('Arrow keys to move  /  Space to interact', HEIGHT - 80, 1, '#6a5a4a');
+
+  // Press space
+  const blink = Math.sin(gameTime * 0.08) > 0;
+  if (blink) drawPixelTextCentered('Press SPACE to start', HEIGHT - 50, 2, '#c8b890');
+
+  // Hearts floating
+  for (let i = 0; i < 5; i++) {
+    const hx = WIDTH * 0.15 + i * WIDTH * 0.18;
+    const hy = HEIGHT * 0.7 + Math.sin(gameTime * 0.02 + i * 1.5) * 20;
+    const alpha = Math.sin(gameTime * 0.015 + i) * 0.2 + 0.3;
+    ctx.globalAlpha = alpha;
+    drawHeart(hx, hy, 2, PAL.cardHeart);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ============================================================
+// MAIN GAME LOOP
+// ============================================================
+function update() {
+  gameTime++;
+
+  switch (gameState) {
+    case 'title': updateTitle(); break;
+    case 'scene1_intro':
+    case 'scene1': updateScene1(); break;
+    case 'scene2': updateScene2(); break;
+    case 'scene3_intro':
+    case 'scene3_card': updateScene3(); break;
+    case 'montage': updateMontage(); break;
+    case 'ending': updateEnding(); break;
+  }
+
+  updateFade();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+  switch (gameState) {
+    case 'title': drawTitle(); break;
+    case 'scene1_intro':
+    case 'scene1': drawScene1(); break;
+    case 'scene2': drawScene2(); break;
+    case 'scene3_intro':
+    case 'scene3_card': drawScene3(); break;
+    case 'montage': drawMontage(); break;
+    case 'ending': drawEnding(); break;
+  }
+
+  drawFade();
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// Start!
+gameLoop();
+</script>
+</body>
+</html>
