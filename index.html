@@ -239,7 +239,7 @@ function drawRect(x, y, w, h, color) {
 const murphy = {
   x: 0, y: 0, dir: 0, // 0=down,1=left,2=right,3=up
   frame: 0, animTimer: 0, moving: false,
-  hasCard: false, speed: 2.5,
+  hasCard: false, hasNougatmus: false, speed: 2.5,
   tailWag: 0,
 };
 
@@ -631,6 +631,7 @@ function initScene1() {
   murphy.x = 10 * TILE;
   murphy.y = 10 * TILE;
   murphy.hasCard = false;
+  murphy.hasNougatmus = false;
   murphy.dir = 0;
   murphy.speed = 2.5;
   scene1State = 'intro';
@@ -687,6 +688,8 @@ function initScene1() {
     { speaker: 'Mandkat', text: 'Murphy. MURPHY. I need you to take this to Musen.' },
     { speaker: 'Mandkat', text: 'She\'s heading to the airport. You\'re my only hope.' },
     { text: 'Murphy wags his tail. You got the CARD!', italic: true },
+    { speaker: 'Mandkat', text: 'WAIT! Grab the Nougatmus from the counter too!' },
+    { speaker: 'Mandkat', text: 'It\'s her SPECIAL VALENTINES NOUGATMUS!' },
     { speaker: 'Mandkat', text: 'Worst case... she\'ll never let me forget this. GO!' },
   ], () => {
     gameState = 'scene1';
@@ -748,24 +751,26 @@ function updateScene1() {
     if (dist < 40) {
       uffeGrabbedMurphy = true;
       murphy.hasCard = false;
+      murphy.hasNougatmus = false;
       cardDropped = true;
       cardOnFloor = { x: murphy.x + 5, y: murphy.y + 20 };
       showDialogue([
         { speaker: 'Uffe', text: 'Muppy!!' },
-        { text: 'Uffe grabs Murphy\'s tail! The card goes flying!', italic: true },
-        { text: 'Pick up the card! Press SPACE near it.', italic: true },
+        { text: 'Uffe grabs Murphy\'s tail! Everything goes flying!', italic: true },
+        { text: 'Pick it all up! Press SPACE near the card.', italic: true },
       ]);
     }
   }
 
-  // Pick up dropped card
+  // Pick up dropped card + nougatmus
   if (cardDropped && !murphy.hasCard) {
     const dist = Math.abs(murphy.x - cardOnFloor.x) + Math.abs(murphy.y - cardOnFloor.y);
     if (dist < 36 && wasPressed('Space')) {
       murphy.hasCard = true;
+      murphy.hasNougatmus = true;
       cardDropped = false;
       showDialogue([
-        { text: 'Got the card back! Now get to the door!', italic: true },
+        { text: 'Got everything back! Now get to the door!', italic: true },
       ]);
     }
   }
@@ -783,21 +788,22 @@ function checkScene1Interactions() {
   const my = murphy.y + 14;
 
   // Nougatmus box (kitchen counter area — top right)
-  if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !scene1Interactions.nougatmus) {
+  if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !murphy.hasNougatmus) {
+    murphy.hasNougatmus = true;
     scene1Interactions.nougatmus = true;
     showDialogue([
-      { text: 'Ooh... those Nougatmus smell amazing...', italic: true },
-      { text: 'NO. Focus, Murphy. You have a mission.', italic: true },
+      { text: 'Musen\'s SPECIAL VALENTINES NOUGATMUS! Got it!', italic: true },
+      { text: 'DO NOT eat them, Murphy. DO NOT.', italic: true },
     ]);
-    for (let i = 0; i < 8; i++) addParticle(20*TILE, 4.5*TILE, 'sparkle', PAL.gold);
+    for (let i = 0; i < 12; i++) addParticle(20*TILE, 4.5*TILE, 'sparkle', PAL.gold);
   }
 
-  // Iced coffee (on counter near fridge)
-  if (mx > 22*TILE && my < 6*TILE && !scene1Interactions.coffee) {
+  // Musen's iced coffee left on the dining table
+  if (mx > 6*TILE && mx < 10*TILE && my > 6*TILE && my < 9*TILE && !scene1Interactions.coffee) {
     scene1Interactions.coffee = true;
     showDialogue([
-      { text: 'She forgot her iced coffee.', italic: true },
-      { text: 'She must have been in a hurry...', italic: true },
+      { text: 'Musen\'s iced coffee... still on the table.', italic: true },
+      { text: 'She must have left in a real hurry.', italic: true },
     ]);
   }
 
@@ -811,9 +817,18 @@ function checkScene1Interactions() {
     for (let i = 0; i < 5; i++) addParticle(5.5*TILE, 5.5*TILE, 'sparkle', '#e0c0a0');
   }
 
-  // Monstera plants
-  if (((mx > 14*TILE && mx < 17*TILE && my < 6*TILE) ||
-       (mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
+  // Big monstera (by window corner)
+  if (mx > 14*TILE && mx < 17*TILE && my < 6*TILE && !scene1Interactions.bigMonstera) {
+    scene1Interactions.bigMonstera = true;
+    showDialogue([
+      { text: 'The big monstera... it looks like some leaves are missing.', italic: true },
+      { text: 'Uffe.', italic: true },
+    ]);
+    for (let i = 0; i < 6; i++) addParticle(mx, my - TILE, 'sparkle', '#5a9a5a');
+  }
+
+  // Other monstera plants
+  if (((mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
        (mx > 1*TILE && mx < 4*TILE && my > 12*TILE && my < 15*TILE)) && !scene1Interactions.monstera) {
     scene1Interactions.monstera = true;
     showDialogue([
@@ -832,7 +847,7 @@ function checkScene1Interactions() {
   }
 
   // Front door (exit) — bottom of map
-  if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && murphy.hasCard) {
+  if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && murphy.hasCard && murphy.hasNougatmus) {
     scene1State = 'exit';
     showDialogue([
       { speaker: 'Mandkat', text: 'GO MURPHY GO! Past Tivoli! HURRY!' },
@@ -842,9 +857,10 @@ function checkScene1Interactions() {
         startFade(-1);
       });
     });
-  } else if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && !murphy.hasCard) {
+  } else if (my > (ROWS - 4) * TILE && mx > 10*TILE && mx < 15*TILE && (!murphy.hasCard || !murphy.hasNougatmus)) {
+    const missing = !murphy.hasCard && !murphy.hasNougatmus ? 'the card and the Nougatmus' : !murphy.hasCard ? 'the card' : 'the Nougatmus';
     showDialogue([
-      { text: 'You need the card first!', italic: true },
+      { text: 'You still need ' + missing + '!', italic: true },
     ]);
   }
 }
@@ -1015,16 +1031,12 @@ function drawScene1() {
   drawRect(22 * TILE, 6 * TILE, TILE, TILE, PAL.counter);
   drawRect(22 * TILE, 6 * TILE, 3, TILE, '#b09070');
 
-  // Nougatmus box on counter
-  drawRect(20 * TILE + 4, 4 * TILE + 4, 24, 18, '#8b4513');
-  drawRect(20 * TILE + 6, 4 * TILE + 6, 20, 14, '#a0522d');
-  drawPixelText('N', 20 * TILE + 12, 4 * TILE + 9, 1, PAL.gold);
-
-  // Iced coffee on counter (near fridge)
-  drawRect(23 * TILE + 4, 4 * TILE + 2, 12, 22, '#c8e8f8');
-  drawRect(23 * TILE + 6, 4 * TILE + 4, 8, 8, '#a0846c');
-  drawRect(23 * TILE + 4, 4 * TILE, 12, 3, PAL.blue);
-  drawRect(23 * TILE + 12, 3.5 * TILE + 10, 2, 14, '#e08080');
+  // Nougatmus box on counter (only if not yet picked up)
+  if (!murphy.hasNougatmus && !scene1Interactions.nougatmus) {
+    drawRect(20 * TILE + 4, 4 * TILE + 4, 24, 18, '#8b4513');
+    drawRect(20 * TILE + 6, 4 * TILE + 6, 20, 14, '#a0522d');
+    drawPixelText('N', 20 * TILE + 12, 4 * TILE + 9, 1, PAL.gold);
+  }
 
   // Fridge
   drawRect(23 * TILE, 4 * TILE, TILE, 2 * TILE, PAL.fridge);
@@ -1051,6 +1063,11 @@ function drawScene1() {
   // Breakfast mess
   drawRect(8 * TILE + 4, 7 * TILE + 4, 10, 8, '#e8e0d0');
   drawRect(8 * TILE + 6, 7 * TILE + 5, 6, 6, '#e8d8a0');
+  // Musen's iced coffee left on the table
+  drawRect(7 * TILE + 6, 7 * TILE + 4, 12, 20, '#c8e8f8'); // cup
+  drawRect(7 * TILE + 8, 7 * TILE + 6, 8, 8, '#a0846c');   // coffee visible
+  drawRect(7 * TILE + 6, 7 * TILE + 2, 12, 3, PAL.blue);   // lid
+  drawRect(7 * TILE + 14, 7 * TILE + 8, 2, 12, '#e08080'); // straw
 
   // Couch (right side, vertical, facing windows)
   for (let y = 9; y <= 11; y++) {
@@ -1084,15 +1101,18 @@ function drawScene1() {
   drawRect(11 * TILE + 4, (ROWS - 1) * TILE + 4, 3 * TILE - 8, TILE - 8, PAL.woodDark);
   drawPixelText('EXIT', 11 * TILE + 16, (ROWS - 1) * TILE + 10, 1, PAL.gold);
   const blink = Math.sin(gameTime * 0.08) > 0;
-  if (blink && murphy.hasCard) {
+  if (blink && murphy.hasCard && murphy.hasNougatmus) {
     drawRect(12.5 * TILE - 4, (ROWS - 1) * TILE - 12, 8, 8, PAL.gold);
   }
 
-  // Card on floor if dropped
+  // Card + nougatmus on floor if dropped
   if (cardDropped) {
     const bob = Math.sin(gameTime * 0.1) * 2;
     drawRect(cardOnFloor.x, cardOnFloor.y + bob, 16, 12, PAL.card);
     drawRect(cardOnFloor.x + 2, cardOnFloor.y + bob + 2, 4, 4, PAL.cardHeart);
+    // Nougatmus box next to card
+    drawRect(cardOnFloor.x + 18, cardOnFloor.y + bob + 2, 14, 10, '#8b4513');
+    drawRect(cardOnFloor.x + 19, cardOnFloor.y + bob + 3, 12, 8, '#a0522d');
     if (Math.random() < 0.1) addParticle(cardOnFloor.x + 8, cardOnFloor.y, 'sparkle', PAL.gold);
   }
 
@@ -1110,29 +1130,44 @@ function drawScene1() {
   if (!dialogue.active && scene1State === 'playing') {
     const mx = murphy.x + 14;
     const my = murphy.y + 14;
-    if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !scene1Interactions.nougatmus) {
+    if (mx > 19*TILE && mx < 22*TILE && my < 6*TILE && !murphy.hasNougatmus) {
       drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
     }
-    if (mx > 22*TILE && my < 6*TILE && !scene1Interactions.coffee) {
+    if (mx > 6*TILE && mx < 10*TILE && my > 6*TILE && my < 9*TILE && !scene1Interactions.coffee) {
       drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
     }
     if (mx > 4*TILE && mx < 7*TILE && my > 4*TILE && my < 8*TILE && !scene1Interactions.easel) {
       drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, PAL.gold);
     }
-    // Monstera prompt
-    if (((mx > 14*TILE && mx < 17*TILE && my < 6*TILE) ||
-         (mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
+    // Big monstera prompt
+    if (mx > 14*TILE && mx < 17*TILE && my < 6*TILE && !scene1Interactions.bigMonstera) {
+      drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, '#5a9a5a');
+    }
+    // Other monstera prompt
+    if (((mx > 22*TILE && my > 7*TILE && my < 10*TILE) ||
          (mx > 1*TILE && mx < 4*TILE && my > 12*TILE && my < 15*TILE)) && !scene1Interactions.monstera) {
       drawPixelTextCentered('Press SPACE', murphy.y - 16, 1, '#5a9a5a');
     }
   }
 
   // HUD
-  if (murphy.hasCard) {
-    drawRect(WIDTH - 60, 10, 50, 20, 'rgba(0,0,0,0.5)');
-    drawRect(WIDTH - 56, 14, 12, 10, PAL.card);
-    drawRect(WIDTH - 54, 16, 3, 3, PAL.cardHeart);
-    drawPixelText('CARD', WIDTH - 40, 15, 1, PAL.dialogText);
+  if (murphy.hasCard || murphy.hasNougatmus) {
+    let hudY = 10;
+    if (murphy.hasCard) {
+      drawRect(WIDTH - 60, hudY, 50, 20, 'rgba(0,0,0,0.5)');
+      drawRect(WIDTH - 56, hudY + 4, 12, 10, PAL.card);
+      drawRect(WIDTH - 54, hudY + 6, 3, 3, PAL.cardHeart);
+      drawPixelText('CARD', WIDTH - 40, hudY + 5, 1, PAL.dialogText);
+      hudY += 22;
+    }
+    if (murphy.hasNougatmus) {
+      drawRect(WIDTH - 60, hudY, 50, 20, 'rgba(0,0,0,0.5)');
+      drawRect(WIDTH - 56, hudY + 3, 14, 12, '#8b4513');
+      drawRect(WIDTH - 54, hudY + 5, 10, 8, '#a0522d');
+      drawPixelText('N', WIDTH - 52, hudY + 6, 1, PAL.gold);
+      drawPixelText('NM', WIDTH - 38, hudY + 5, 1, PAL.dialogText);
+      hudY += 22;
+    }
   }
 
   // Scene label + Dialogue on top
@@ -1249,31 +1284,24 @@ function updateScene2() {
         dog.talked = true;
         if (dog.name === 'elsie') {
           showDialogue([
-            { speaker: 'Murphy', text: 'Elsie!! Is it Hundens Dag already?!' },
-            { text: '...No. Not today. MISSION.', italic: true },
+            { speaker: 'Murphy', text: 'ELSIE! MY BESTIE!' },
+            { speaker: 'Elsie', text: 'Oh. Hi Murphy.' },
+            { text: '...She\'s always so cool about everything.', italic: true },
           ]);
         } else if (dog.name === 'ludvig') {
           showDialogue([
             { speaker: 'Murphy', text: 'Ludvig! Big boy!' },
-            { text: '...No time to play. I\'m on a mission!', italic: true },
+            { speaker: 'Ludvig', text: 'You know the rules. Don\'t touch my food.' },
+            { text: '...Fair enough. Moving on!', italic: true },
           ]);
         } else if (dog.name === 'futte') {
           showDialogue([
             { speaker: 'Murphy', text: 'Futte! Those ears!' },
-            { text: '...Later! I have a card to deliver!', italic: true },
+            { speaker: 'Futte', text: 'What is that delicious smell? Is that... Nougatmus?!' },
+            { text: '...NOT FOR YOU, Futte! These are Musen\'s!', italic: true },
           ]);
         }
       }
-    }
-
-    // Bench interaction
-    const benchScreenX = 20 * TILE - scene2Scroll;
-    if (Math.abs(murphy.x - benchScreenX) < 48 && murphy.y > 10 * TILE && !scene2Objects.bench) {
-      scene2Objects.bench = true;
-      showDialogue([
-        { text: 'This is where Mandkat and Musen sit every Hundens Dag...', italic: true },
-        { text: 'While Murphy plays with friends... FOCUS!', italic: true },
-      ]);
     }
 
     // Tivoli arch
@@ -1307,12 +1335,12 @@ function updateScene2() {
     ]);
   }
 
-  // Taxi scene trigger
-  if (scene2Scroll > 55 * TILE && !scene2Objects.taxi) {
-    scene2Objects.taxi = true;
+  // Airport transition trigger
+  if (scene2Scroll > 55 * TILE && !scene2Objects.airport) {
+    scene2Objects.airport = true;
     showDialogue([
-      { text: 'Musen is getting into a taxi!', italic: true },
-      { text: 'Murphy sprints with everything he\'s got!', italic: true },
+      { text: 'Murphy can see the airport up ahead!', italic: true },
+      { text: 'Almost there... keep running!', italic: true },
     ], () => {
       startFade(1, () => {
         initScene3();
@@ -1407,16 +1435,15 @@ function drawScene2() {
         drawRect(archX + i * TILE + 4, 3 * TILE + 4, 4, 4, PAL.gold);
       }
     }
-  }
-
-  // Bench
-  const benchX = 20 * TILE - scene2Scroll;
-  if (benchX > -2 * TILE && benchX < WIDTH + TILE) {
-    drawRect(benchX, 11 * TILE + 8, 3 * TILE, 4, PAL.wood);
-    drawRect(benchX, 11 * TILE + 16, 3 * TILE, 4, PAL.wood);
-    drawRect(benchX, 11 * TILE, 3 * TILE, 4, PAL.wood);
-    drawRect(benchX + 4, 11 * TILE + 4, 4, 20, PAL.woodDark);
-    drawRect(benchX + 3 * TILE - 8, 11 * TILE + 4, 4, 20, PAL.woodDark);
+    // "HUNDENS DAG" banner
+    const bannerW = measureText('HUNDENS DAG', 2) + 16;
+    const bannerX = archX + 4 * TILE - bannerW / 2;
+    drawRect(bannerX - 2, 5 * TILE - 2, bannerW + 4, 26, PAL.gold);
+    drawRect(bannerX, 5 * TILE, bannerW, 22, '#c02040');
+    drawPixelText('HUNDENS DAG', bannerX + 8, 5 * TILE + 4, 2, '#fff');
+    // Sub-text
+    const subW = measureText('(APPARENTLY..)', 1);
+    drawPixelText('(APPARENTLY..)', archX + 4 * TILE - subW / 2, 5 * TILE + 26, 1, PAL.gold);
   }
 
   // Dog friends
@@ -1458,6 +1485,11 @@ function drawScene2() {
   drawRect(WIDTH - 56, 14, 12, 10, PAL.card);
   drawRect(WIDTH - 54, 16, 3, 3, PAL.cardHeart);
   drawPixelText('CARD', WIDTH - 40, 15, 1, PAL.dialogText);
+  drawRect(WIDTH - 60, 32, 50, 20, 'rgba(0,0,0,0.5)');
+  drawRect(WIDTH - 56, 35, 14, 12, '#8b4513');
+  drawRect(WIDTH - 54, 37, 10, 8, '#a0522d');
+  drawPixelText('N', WIDTH - 52, 38, 1, PAL.gold);
+  drawPixelText('NM', WIDTH - 38, 37, 1, PAL.dialogText);
 
   // Scene label
   drawSceneLabel();
@@ -1524,70 +1556,73 @@ function drawTivoliBackdrop(scroll) {
 }
 
 function drawElsie(x, y) {
-  // Elsie — small fluffy cotton de tulear, white with grey marble patches
+  // Elsie — small fluffy cotton de tulear, black and white
   const tw = Math.sin(gameTime * 0.12) * 3;
   // Legs
-  drawRect(x + 2, y + 10, 3, 5, '#e8e0e0');
-  drawRect(x + 11, y + 10, 3, 5, '#e8e0e0');
-  // Body — fluffy white
-  drawRect(x - 1, y + 3, 18, 9, '#f0ece8');
-  drawRect(x + 1, y + 2, 14, 10, '#f8f4f0');
-  // Grey marble patches
-  drawRect(x + 3, y + 4, 5, 4, '#b8b0a8');
-  drawRect(x + 10, y + 6, 4, 3, '#c0b8b0');
+  drawRect(x + 2, y + 10, 3, 5, '#e0e0e0');
+  drawRect(x + 11, y + 10, 3, 5, '#2a2a2a');
+  // Body — fluffy white with black patches
+  drawRect(x - 1, y + 3, 18, 9, '#f0f0f0');
+  drawRect(x + 1, y + 2, 14, 10, '#ffffff');
+  // Black patches
+  drawRect(x + 3, y + 4, 5, 4, '#222');
+  drawRect(x + 10, y + 5, 4, 4, '#333');
+  drawRect(x + 1, y + 8, 3, 3, '#2a2a2a');
   // Head
-  drawRect(x + 3, y - 3, 10, 7, '#f8f4f0');
-  drawRect(x + 2, y - 1, 3, 3, '#f0ece8'); // fluffy cheek
-  drawRect(x + 11, y - 1, 3, 3, '#f0ece8');
+  drawRect(x + 3, y - 3, 10, 7, '#ffffff');
+  drawRect(x + 2, y - 1, 3, 3, '#f0f0f0'); // fluffy cheek
+  drawRect(x + 11, y - 1, 3, 3, '#f0f0f0');
+  // Black head patch
+  drawRect(x + 8, y - 3, 5, 4, '#222');
   // Eyes
   drawRect(x + 5, y - 1, 2, 2, '#333');
   drawRect(x + 9, y - 1, 2, 2, '#333');
   // Nose
-  drawRect(x + 7, y + 1, 2, 1, '#333');
-  // Ears (floppy)
-  drawRect(x + 1, y - 4, 3, 5, '#d0c8c0');
-  drawRect(x + 12, y - 4, 3, 5, '#d0c8c0');
+  drawRect(x + 7, y + 1, 2, 1, '#111');
+  // Ears (one black, one white)
+  drawRect(x + 1, y - 4, 3, 5, '#222');
+  drawRect(x + 12, y - 4, 3, 5, '#e0e0e0');
   // Tail — fluffy poof
-  drawRect(x - 3 + tw, y + 2, 4, 4, '#f0ece8');
-  drawRect(x - 4 + tw, y + 1, 3, 3, '#f8f4f0');
+  drawRect(x - 3 + tw, y + 2, 4, 4, '#f0f0f0');
+  drawRect(x - 4 + tw, y + 1, 3, 3, '#ffffff');
 }
 
 function drawLudvig(x, y) {
-  // Ludvig — very big doodle, dark shaggy
-  const tw = Math.sin(gameTime * 0.1) * 5;
+  // Ludvig — very big doodle, dark shaggy (scaled up!)
+  const tw = Math.sin(gameTime * 0.1) * 6;
   // Legs (tall)
-  drawRect(x + 2, y + 14, 5, 8, '#3a3030');
-  drawRect(x + 6, y + 16, 4, 6, '#3a3030');
-  drawRect(x + 17, y + 14, 5, 8, '#3a3030');
-  drawRect(x + 13, y + 16, 4, 6, '#3a3030');
+  drawRect(x + 2, y + 18, 7, 12, '#3a3030');
+  drawRect(x + 8, y + 21, 6, 9, '#3a3030');
+  drawRect(x + 24, y + 18, 7, 12, '#3a3030');
+  drawRect(x + 18, y + 21, 6, 9, '#3a3030');
   // Body — big and shaggy
-  drawRect(x - 2, y + 2, 28, 14, '#4a3a30');
-  drawRect(x, y + 1, 24, 14, '#5a4a3a');
+  drawRect(x - 4, y + 2, 40, 20, '#4a3a30');
+  drawRect(x - 1, y + 1, 34, 20, '#5a4a3a');
   // Shaggy texture
-  drawRect(x + 2, y, 4, 3, '#5a4a3a');
-  drawRect(x + 8, y - 1, 5, 3, '#4a3a30');
-  drawRect(x + 16, y + 1, 4, 2, '#5a4a3a');
-  drawRect(x + 20, y + 3, 5, 3, '#4a3a30');
+  drawRect(x + 2, y - 1, 6, 4, '#5a4a3a');
+  drawRect(x + 11, y - 2, 7, 4, '#4a3a30');
+  drawRect(x + 22, y + 1, 6, 3, '#5a4a3a');
+  drawRect(x + 28, y + 3, 7, 4, '#4a3a30');
   // Head
-  drawRect(x + 5, y - 8, 14, 11, '#5a4a3a');
-  drawRect(x + 7, y - 9, 10, 10, '#4a3a30');
+  drawRect(x + 6, y - 12, 20, 16, '#5a4a3a');
+  drawRect(x + 9, y - 13, 14, 14, '#4a3a30');
   // Shaggy head fluff
-  drawRect(x + 4, y - 10, 4, 4, '#5a4a3a');
-  drawRect(x + 16, y - 10, 4, 4, '#5a4a3a');
-  drawRect(x + 8, y - 11, 8, 3, '#4a3a30');
+  drawRect(x + 5, y - 15, 6, 6, '#5a4a3a');
+  drawRect(x + 22, y - 15, 6, 6, '#5a4a3a');
+  drawRect(x + 10, y - 16, 12, 4, '#4a3a30');
   // Eyes
-  drawRect(x + 8, y - 5, 3, 2, '#fff');
-  drawRect(x + 13, y - 5, 3, 2, '#fff');
-  drawRect(x + 9, y - 4, 1, 1, '#222');
-  drawRect(x + 14, y - 4, 1, 1, '#222');
+  drawRect(x + 11, y - 8, 4, 3, '#fff');
+  drawRect(x + 18, y - 8, 4, 3, '#fff');
+  drawRect(x + 12, y - 7, 2, 2, '#222');
+  drawRect(x + 19, y - 7, 2, 2, '#222');
   // Nose
-  drawRect(x + 10, y - 2, 4, 2, '#222');
+  drawRect(x + 13, y - 3, 6, 3, '#222');
   // Floppy ears
-  drawRect(x + 3, y - 7, 4, 8, '#4a3a30');
-  drawRect(x + 17, y - 7, 4, 8, '#4a3a30');
+  drawRect(x + 3, y - 10, 6, 12, '#4a3a30');
+  drawRect(x + 24, y - 10, 6, 12, '#4a3a30');
   // Tail — big wag
-  drawRect(x - 4 + tw, y + 1, 5, 5, '#5a4a3a');
-  drawRect(x - 6 + tw, y - 1, 4, 5, '#4a3a30');
+  drawRect(x - 6 + tw, y + 1, 7, 7, '#5a4a3a');
+  drawRect(x - 8 + tw, y - 1, 6, 7, '#4a3a30');
 }
 
 function drawFutte(x, y) {
@@ -1649,7 +1684,6 @@ let familyTimer = 0;
 
 const montageTexts = [
   { text: 'We still don\'t know where we first met...' },
-  { text: 'But Tivoli will always be our place. Summer 2014.' },
   { text: 'Worst case... I\'ll love you forever.' },
   { vignette: 'uffe' },
   { text: 'From two to three... and Murphy makes four.' },
@@ -1690,8 +1724,8 @@ function initScene3() {
   showDialogue([
     { text: 'Murphy slides to a halt at the departure drop-off!', italic: true },
     { speaker: 'Musen', text: 'Murphy?! What are you doing here?!' },
-    { text: 'Murphy drops the card at her feet...', italic: true },
-    { text: 'Press SPACE to deliver the card.', italic: true },
+    { text: 'Murphy drops the card and the Nougatmus at her feet...', italic: true },
+    { text: 'Press SPACE to deliver everything.', italic: true },
   ], () => {
     gameState = 'scene3_card';
     scene3Phase = 'card';
@@ -1710,6 +1744,7 @@ function updateScene3() {
     if (wasPressed('Space')) {
       scene3Phase = 'montage_transition';
       murphy.hasCard = false;
+      murphy.hasNougatmus = false;
       startFade(1, () => {
         gameState = 'montage';
         scene3Phase = 'montage';
@@ -1772,7 +1807,7 @@ function drawScene3() {
   // Card delivery prompt
   if (scene3Phase === 'card') {
     const blink = Math.sin(gameTime * 0.1) > 0;
-    if (blink) drawPixelTextCentered('Press SPACE to deliver the card', murphy.y - 20, 2, PAL.gold);
+    if (blink) drawPixelTextCentered('Press SPACE to deliver everything', murphy.y - 20, 2, PAL.gold);
   }
 
   drawParticles();
